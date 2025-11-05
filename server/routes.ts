@@ -1056,11 +1056,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const token = req.headers.authorization!.substring(7);
       const supabase = getUserSupabase(token);
 
-      const { data: creatives, error } = await supabase
+      // Get date range from query params
+      const fromDate = req.query.from as string;
+      const toDate = req.query.to as string;
+
+      let query = supabase
         .from('fact_ad_creatives')
         .select('*')
-        .eq('user_id', user.id)
-        .order('date', { ascending: false });
+        .eq('user_id', user.id);
+
+      // Apply date filters if provided
+      if (fromDate) {
+        query = query.gte('date', fromDate);
+      }
+      if (toDate) {
+        query = query.lte('date', toDate);
+      }
+
+      query = query.order('date', { ascending: false });
+
+      const { data: creatives, error } = await query;
 
       if (error) throw error;
 

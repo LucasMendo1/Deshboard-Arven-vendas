@@ -280,9 +280,37 @@ export default function Criativos() {
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [selectedCreative, setSelectedCreative] = useState<Creative | null>(null);
 
-  // Fetch creatives from API
+  // Calculate date range based on period filter
+  const getDateRange = () => {
+    if (periodFilter === 'custom' && dateRange?.from && dateRange?.to) {
+      return {
+        from: format(dateRange.from, 'yyyy-MM-dd'),
+        to: format(dateRange.to, 'yyyy-MM-dd'),
+      };
+    }
+    
+    const today = new Date();
+    const daysAgo = parseInt(periodFilter);
+    const from = new Date(today);
+    from.setDate(from.getDate() - daysAgo);
+    
+    return {
+      from: format(from, 'yyyy-MM-dd'),
+      to: format(today, 'yyyy-MM-dd'),
+    };
+  };
+
+  const { from, to } = getDateRange();
+
+  // Fetch creatives from API with date filters
   const { data: creativesData, isLoading } = useQuery<Creative[]>({
-    queryKey: ['/api/creatives'],
+    queryKey: ['/api/creatives', from, to],
+    queryFn: async () => {
+      const params = new URLSearchParams({ from, to });
+      const response = await fetch(`/api/creatives?${params}`);
+      if (!response.ok) throw new Error('Failed to fetch creatives');
+      return response.json();
+    },
   });
 
   const creatives = creativesData || [];
