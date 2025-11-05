@@ -284,18 +284,18 @@ export default function Criativos() {
   const getDateRange = () => {
     if (periodFilter === 'custom' && dateRange?.from && dateRange?.to) {
       return {
-        from: format(dateRange.from, 'yyyy-MM-dd'),
-        to: format(dateRange.to, 'yyyy-MM-dd'),
+        from: format(new Date(dateRange.from), 'yyyy-MM-dd'),
+        to: format(new Date(dateRange.to), 'yyyy-MM-dd'),
       };
     }
     
     const today = new Date();
-    const daysAgo = parseInt(periodFilter);
-    const from = new Date(today);
-    from.setDate(from.getDate() - daysAgo);
+    const daysAgo = parseInt(periodFilter) || 30; // Default to 30 if NaN
+    const fromDate = new Date(today);
+    fromDate.setDate(fromDate.getDate() - daysAgo);
     
     return {
-      from: format(from, 'yyyy-MM-dd'),
+      from: format(fromDate, 'yyyy-MM-dd'),
       to: format(today, 'yyyy-MM-dd'),
     };
   };
