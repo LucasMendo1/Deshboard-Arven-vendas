@@ -912,27 +912,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
       console.log(`Processing ${insights.length} insights from Meta API...`);
 
       for (const insight of insights) {
+        const record = {
+          user_id: user.id,
+          date: insight.date_start,
+          platform: 'meta',
+          utm_id: insight.adset_id,
+          campaign: insight.campaign_name,
+          adset: insight.adset_name,
+          spend: parseFloat(insight.spend || 0),
+          impressions: parseInt(insight.impressions || 0),
+          clicks: parseInt(insight.clicks || 0),
+          reach: parseInt(insight.reach || 0),
+        };
+
         const { error: insertError } = await supabase
           .from('fact_ad_spend')
-          .upsert({
-            user_id: user.id,
-            date: insight.date_start,
-            platform: 'meta',
-            utm_id: insight.adset_id,
-            campaign: insight.campaign_name,
-            adset: insight.adset_name,
-            spend: parseFloat(insight.spend || 0),
-            impressions: parseInt(insight.impressions || 0),
-            clicks: parseInt(insight.clicks || 0),
-            reach: parseInt(insight.reach || 0),
-            cpm: parseFloat(insight.cpm || 0),
-            cpc: parseFloat(insight.cpc || 0),
-            ctr: parseFloat(insight.ctr || 0),
-          }, {
+          .upsert(record, {
             onConflict: 'date,utm_id,user_id',
           });
 
-        if (!insertError) {
+        if (insertError) {
+          console.error('Insert error for insight:', {
+            insight,
+            error: insertError,
+            record
+          });
+        } else {
           recordsImported++;
         }
       }
