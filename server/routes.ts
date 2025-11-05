@@ -942,6 +942,92 @@ export async function registerRoutes(app: Express): Promise<Server> {
         }
       }
 
+      // Fetch creatives (ads) from Meta API
+      const adsFields = [
+        'id',
+        'name',
+        'adset_id',
+        'adset_name',
+        'campaign_id',
+        'campaign_name',
+        'status',
+        'creative{object_type}'
+      ].join(',');
+
+      const adsUrl = `https://graph.facebook.com/${apiVersion}/${config.ad_account_id}/ads`;
+      const adsParams = new URLSearchParams({
+        access_token: config.access_token,
+        fields: adsFields,
+        limit: '500',
+      });
+
+      const adsResponse = await fetch(`${adsUrl}?${adsParams}`);
+      const adsResult = await adsResponse.json();
+
+      console.log('Meta Ads API Response:', {
+        status: adsResponse.status,
+        hasData: !!adsResult.data,
+        adsCount: adsResult.data?.length || 0,
+        error: adsResult.error
+      });
+
+      let creativesImported = 0;
+      const ads = adsResult.data || [];
+
+      // For each ad, fetch its insights
+      for (const ad of ads) {
+        try {
+          const adInsightsUrl = `https://graph.facebook.com/${apiVersion}/${ad.id}/insights`;
+          const adInsightsParams = new URLSearchParams({
+            access_token: config.access_token,
+            fields: 'impressions,reach,clicks,spend,actions',
+            time_range: JSON.stringify({ since: dateFrom, until: dateTo }),
+            time_increment: '1',
+          });
+
+          const adInsightsResponse = await fetch(`${adInsightsUrl}?${adInsightsParams}`);
+          const adInsightsResult = await adInsightsResponse.json();
+
+          const adInsights = adInsightsResult.data || [];
+
+          for (const adInsight of adInsights) {
+            const conversions = adInsight.actions?.find((a: any) => 
+              a.action_type === 'purchase' || a.action_type === 'offsite_conversion.fb_pixel_purchase'
+            )?.value || 0;
+
+            const creativeRecord = {
+              user_id: user.id,
+              ad_id: ad.id,
+              ad_name: ad.name,
+              adset_id: ad.adset_id,
+              adset_name: ad.adset_name,
+              campaign_id: ad.campaign_id,
+              campaign_name: ad.campaign_name,
+              creative_type: ad.creative?.object_type || 'image',
+              status: ad.status,
+              date: adInsight.date_start,
+              impressions: parseInt(adInsight.impressions || 0),
+              reach: parseInt(adInsight.reach || 0),
+              clicks: parseInt(adInsight.clicks || 0),
+              spend: parseFloat(adInsight.spend || 0),
+              conversions: parseInt(conversions),
+            };
+
+            const { error: creativeError } = await supabase
+              .from('fact_ad_creatives')
+              .upsert(creativeRecord, {
+                onConflict: 'ad_id,date,user_id',
+              });
+
+            if (!creativeError) {
+              creativesImported++;
+            }
+          }
+        } catch (adError) {
+          console.error(`Error fetching insights for ad ${ad.id}:`, adError);
+        }
+      }
+
       // Update last sync timestamp
       await supabase
         .from('dim_meta_config')
@@ -951,11 +1037,75 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({
         success: true,
         recordsImported,
+        creativesImported,
         dateRange: { from: dateFrom, to: dateTo },
-        message: `${recordsImported} registros importados com sucesso`,
+        message: `${recordsImported} registros de custo e ${creativesImported} criativos importados com sucesso`,
       });
     } catch (error: any) {
       console.error('Meta sync error:', error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // ============ CREATIVES API ============
+  
+  // Get creatives with calculated metrics
+  app.get('/api/creatives', requireAuth, async (req, res) => {
+    try {
+      const user = (req as any).user;
+      const token = req.headers.authorization!.substring(7);
+      const supabase = getUserSupabase(token);
+
+      const { data: creatives, error } = await supabase
+        .from('fact_ad_creatives')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('date', { ascending: false });
+
+      if (error) throw error;
+
+      // Group by ad_id and aggregate metrics
+      const creativesMap = new Map();
+
+      for (const creative of creatives || []) {
+        const key = creative.ad_id;
+        if (!creativesMap.has(key)) {
+          creativesMap.set(key, {
+            id: creative.ad_id,
+            name: creative.ad_name,
+            type: creative.creative_type,
+            campaign: creative.campaign_name,
+            status: creative.status,
+            impressions: 0,
+            reach: 0,
+            clicks: 0,
+            spend: 0,
+            conversions: 0,
+          });
+        }
+
+        const agg = creativesMap.get(key);
+        agg.impressions += creative.impressions;
+        agg.reach += creative.reach;
+        agg.clicks += creative.clicks;
+        agg.spend += parseFloat(creative.spend);
+        agg.conversions += creative.conversions;
+      }
+
+      // Calculate derived metrics
+      const creativesWithMetrics = Array.from(creativesMap.values()).map(c => ({
+        ...c,
+        frequency: c.reach > 0 ? c.impressions / c.reach : 0,
+        ctr: c.impressions > 0 ? (c.clicks / c.impressions) * 100 : 0,
+        cpc: c.clicks > 0 ? c.spend / c.clicks : 0,
+        cpm: c.impressions > 0 ? (c.spend / c.impressions) * 1000 : 0,
+        cvr: c.clicks > 0 ? (c.conversions / c.clicks) * 100 : 0,
+        cac: c.conversions > 0 ? c.spend / c.conversions : 0,
+      }));
+
+      res.json(creativesWithMetrics);
+    } catch (error: any) {
+      console.error('Get creatives error:', error);
       res.status(500).json({ error: error.message });
     }
   });

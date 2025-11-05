@@ -52,7 +52,8 @@ interface Creative {
   status: 'active' | 'paused' | 'archived';
 }
 
-const mockCreatives: Creative[] = [
+// Mock data removed - now using real API data
+const _removedMockCreatives: Creative[] = [
   {
     id: 'CRE-001',
     name: 'Imagem Produto Premium - Variação A',
@@ -279,7 +280,12 @@ export default function Criativos() {
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [selectedCreative, setSelectedCreative] = useState<Creative | null>(null);
 
-  const creatives = mockCreatives;
+  // Fetch creatives from API
+  const { data: creativesData, isLoading } = useQuery<Creative[]>({
+    queryKey: ['/api/creatives'],
+  });
+
+  const creatives = creativesData || [];
 
   const formatCurrency = (value: number) => {
     return new Intl.NumberFormat('pt-BR', {
@@ -399,6 +405,17 @@ export default function Criativos() {
     .filter(c => c.status === 'active')
     .sort((a, b) => a.cac - b.cac)
     .slice(0, 10);
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center min-h-[400px]">
+        <div className="flex flex-col items-center gap-4">
+          <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+          <p className="text-sm text-muted-foreground">Carregando criativos...</p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-4">
