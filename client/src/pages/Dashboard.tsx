@@ -64,11 +64,19 @@ export default function Dashboard() {
     ? { startDate: customDateRange.from.toISOString().split('T')[0], endDate: customDateRange.to.toISOString().split('T')[0] }
     : { period };
 
-  const { data: funnelData, isLoading, refetch, isRefetching } = useQuery<FunnelMetrics>({
+  const { data: funnelData, isLoading, refetch, isRefetching, error } = useQuery<FunnelMetrics>({
     queryKey: ['/api/funnel/metrics', queryParams],
     staleTime: 1000 * 60 * 5,
     gcTime: 1000 * 60 * 10,
   });
+
+  // Debug logs
+  if (typeof window !== 'undefined') {
+    console.log('Dashboard - isLoading:', isLoading);
+    console.log('Dashboard - funnelData:', funnelData);
+    console.log('Dashboard - error:', error);
+    console.log('Dashboard - queryParams:', queryParams);
+  }
 
   const defaultMetrics: FunnelMetrics = {
     investimento: funnelData?.investimento || 0,
