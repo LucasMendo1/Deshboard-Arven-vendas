@@ -891,13 +891,25 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const response = await fetch(`${insightsUrl}?${params}`);
       const result = await response.json();
 
+      // Log API response for debugging
+      console.log('Meta API Response:', {
+        status: response.status,
+        hasData: !!result.data,
+        dataCount: result.data?.length || 0,
+        error: result.error,
+        paging: result.paging
+      });
+
       if (result.error) {
+        console.error('Meta API Error Details:', result.error);
         throw new Error(`Meta API Error: ${result.error.message}`);
       }
 
       // Process and insert data
       let recordsImported = 0;
       const insights = result.data || [];
+      
+      console.log(`Processing ${insights.length} insights from Meta API...`);
 
       for (const insight of insights) {
         const { error: insertError } = await supabase
