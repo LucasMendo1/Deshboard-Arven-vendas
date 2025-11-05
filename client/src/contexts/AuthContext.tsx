@@ -76,10 +76,28 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       
       // Fetch user profile with permissions
       const response = await apiRequest('GET', '/api/users/me');
+      
+      // If unauthorized, force logout
+      if (response.status === 401) {
+        console.warn('Invalid token detected, forcing logout');
+        await supabase.auth.signOut();
+        setUser(null);
+        setUserProfile(null);
+        return;
+      }
+      
       const profile = await response.json();
       setUserProfile(profile);
-    } catch (error) {
+    } catch (error: any) {
       console.debug('User initialization:', error);
+      
+      // Force logout on authentication errors
+      if (error?.message?.includes('401') || error?.message?.includes('Invalid token')) {
+        console.warn('Auth error detected, forcing logout');
+        await supabase.auth.signOut();
+        setUser(null);
+        setUserProfile(null);
+      }
     }
   };
 
