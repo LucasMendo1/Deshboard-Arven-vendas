@@ -1004,7 +1004,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               campaign_id: ad.campaign_id,
               campaign_name: ad.campaign_name,
               creative_type: ad.creative?.object_type || 'image',
-              status: ad.status,
+              status: ad.status?.toLowerCase() || 'active',
               date: adInsight.date_start,
               impressions: parseInt(adInsight.impressions || 0),
               reach: parseInt(adInsight.reach || 0),
