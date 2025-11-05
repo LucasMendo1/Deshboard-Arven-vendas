@@ -991,38 +991,6 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Get current user profile and permissions
-  app.get('/api/users/me', requireAuth, async (req, res) => {
-    try {
-      const user = (req as any).user;
-      const supabase = getUserSupabase((req as any).accessToken);
-
-      const { data: userData, error } = await supabase
-        .from('dim_users')
-        .select(`
-          id,
-          email,
-          role,
-          is_active,
-          fact_user_permissions (
-            id,
-            module,
-            can_view,
-            can_edit,
-            can_delete
-          )
-        `)
-        .eq('id', user.id)
-        .single();
-
-      if (error) throw error;
-
-      res.json(userData);
-    } catch (error: any) {
-      console.error('Get current user error:', error);
-      res.status(500).json({ error: error.message });
-    }
-  });
 
   // Update user role and status (admin only)
   app.put('/api/admin/users/:userId', requireAuth, async (req, res) => {

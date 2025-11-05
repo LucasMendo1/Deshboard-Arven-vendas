@@ -89,6 +89,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Admin has all permissions
     if (userProfile.role === 'admin') return true;
     
+    // Safety check: ensure permissions array exists
+    if (!userProfile.permissions || !Array.isArray(userProfile.permissions)) {
+      console.warn('User permissions not loaded correctly');
+      return false;
+    }
+    
     // Check specific permission
     const permission = userProfile.permissions.find(p => p.module === module);
     if (!permission) return false;
