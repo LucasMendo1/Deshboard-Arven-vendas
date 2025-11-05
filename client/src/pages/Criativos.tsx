@@ -304,13 +304,7 @@ export default function Criativos() {
 
   // Fetch creatives from API with date filters
   const { data: creativesData, isLoading } = useQuery<Creative[]>({
-    queryKey: ['/api/creatives', from, to],
-    queryFn: async () => {
-      const params = new URLSearchParams({ from, to });
-      const response = await fetch(`/api/creatives?${params}`);
-      if (!response.ok) throw new Error('Failed to fetch creatives');
-      return response.json();
-    },
+    queryKey: ['/api/creatives', { from, to }],
   });
 
   const creatives = creativesData || [];
