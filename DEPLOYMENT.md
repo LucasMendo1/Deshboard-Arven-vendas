@@ -1,397 +1,229 @@
-# Guia Completo de Deploy - Dashboard White Label
+# 🚀 Deploy Automático - Portainer + Git
 
-Este guia explica como configurar, executar e fazer deploy do dashboard em uma VPS usando Docker e Portainer.io.
+Guia completo para fazer deploy do Dashboard ARVEN diretamente do Git usando Portainer.io.
+
+---
 
 ## 📋 Pré-requisitos
 
-### Requisitos do Sistema
-- **VPS/Servidor**: Mínimo 2GB RAM, 2 vCPUs
-- **Sistema Operacional**: Ubuntu 20.04+ ou Debian 11+
-- **Docker**: Versão 20.10+
-- **Docker Compose**: Versão 2.0+
-- **Portainer** (opcional): Para gerenciamento visual
-
-### Serviços Externos Necessários
-- **Supabase** (ou PostgreSQL próprio)
-  - Banco de dados PostgreSQL
-  - Supabase Auth configurado
-- **Domínio** (opcional, mas recomendado)
+- VPS/Servidor com Docker instalado
+- Portainer instalado e rodando
+- Código no Git (GitHub, GitLab, Bitbucket)
+- Credenciais do Supabase
 
 ---
 
-## 🚀 Parte 1: Configuração Local (Desenvolvimento)
+## 🐳 1. Instalar Portainer
 
-### 1.1 Clone o Repositório
-```bash
-git clone https://github.com/seu-usuario/seu-repositorio.git
-cd seu-repositorio
-```
-
-### 1.2 Configure as Variáveis de Ambiente
-
-Copie o arquivo de exemplo:
-```bash
-cp .env.example .env
-```
-
-Edite o arquivo `.env` com seus dados:
-```env
-# Supabase Configuration
-VITE_SUPABASE_URL=https://seu-projeto.supabase.co
-VITE_SUPABASE_ANON_KEY=sua-chave-anon-aqui
-SUPABASE_SERVICE_ROLE_KEY=sua-service-role-key-aqui
-DATABASE_URL=postgresql://postgres:senha@db.seu-projeto.supabase.co:5432/postgres
-
-# Session Secret (gere um aleatório)
-SESSION_SECRET=gere-uma-string-aleatoria-aqui
-
-# White Label Branding
-VITE_APP_NAME=Dashboard ClienteX
-VITE_APP_DESCRIPTION=Plataforma de Inteligência de Marketing
-VITE_COMPANY_NAME=ClienteX Ltda
-VITE_LOGO_URL=/logo.png
-```
-
-**Como gerar SESSION_SECRET:**
-```bash
-node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
-```
-
-### 1.3 Instale as Dependências
-```bash
-npm install
-```
-
-### 1.4 Configure o Banco de Dados Supabase
-
-1. Acesse seu projeto no [Supabase Dashboard](https://supabase.com/dashboard)
-2. Vá em **SQL Editor**
-3. Execute o SQL que aparece no console ao rodar `npm run dev` (veja logs do servidor)
-4. Ou copie o SQL do arquivo de inicialização do servidor em `server/index.ts`
-
-### 1.5 Teste Localmente
-```bash
-npm run dev
-```
-
-Acesse: `http://localhost:5000`
-
----
-
-## 🐳 Parte 2: Preparar para Docker
-
-### 2.1 Criar Dockerfile
-
-Crie o arquivo `Dockerfile` na raiz do projeto:
-
-```dockerfile
-# Build stage
-FROM node:20-alpine AS builder
-
-WORKDIR /app
-
-# Copy package files
-COPY package*.json ./
-
-# Install dependencies
-RUN npm ci --only=production && npm cache clean --force
-
-# Copy source code
-COPY . .
-
-# Build the application
-RUN npm run build
-
-# Production stage
-FROM node:20-alpine
-
-WORKDIR /app
-
-# Install dumb-init for proper signal handling
-RUN apk add --no-cache dumb-init
-
-# Copy built app and node_modules from builder
-COPY --from=builder /app/dist ./dist
-COPY --from=builder /app/node_modules ./node_modules
-COPY --from=builder /app/package*.json ./
-
-# Create non-root user
-RUN addgroup -g 1001 -S nodejs && \
-    adduser -S nodejs -u 1001
-
-# Change ownership
-RUN chown -R nodejs:nodejs /app
-
-# Switch to non-root user
-USER nodejs
-
-# Expose port
-EXPOSE 5000
-
-# Health check
-HEALTHCHECK --interval=30s --timeout=3s --start-period=40s \
-  CMD node -e "require('http').get('http://localhost:5000/api/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"
-
-# Use dumb-init to handle signals properly
-ENTRYPOINT ["dumb-init", "--"]
-
-# Start the application
-CMD ["node", "dist/index.js"]
-```
-
-### 2.2 Criar .dockerignore
-
-Crie o arquivo `.dockerignore`:
-
-```
-node_modules
-npm-debug.log
-.env
-.env.local
-.git
-.gitignore
-*.md
-dist
-coverage
-.vscode
-.idea
-```
-
-### 2.3 Criar docker-compose.yml
-
-Crie o arquivo `docker-compose.yml`:
-
-```yaml
-version: '3.8'
-
-services:
-  dashboard:
-    build: .
-    container_name: marketing-dashboard
-    restart: unless-stopped
-    ports:
-      - "5000:5000"
-    environment:
-      - NODE_ENV=production
-      - VITE_SUPABASE_URL=${VITE_SUPABASE_URL}
-      - VITE_SUPABASE_ANON_KEY=${VITE_SUPABASE_ANON_KEY}
-      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
-      - DATABASE_URL=${DATABASE_URL}
-      - SESSION_SECRET=${SESSION_SECRET}
-      - VITE_APP_NAME=${VITE_APP_NAME}
-      - VITE_APP_DESCRIPTION=${VITE_APP_DESCRIPTION}
-      - VITE_COMPANY_NAME=${VITE_COMPANY_NAME}
-      - VITE_LOGO_URL=${VITE_LOGO_URL}
-    networks:
-      - dashboard-network
-    volumes:
-      - ./logs:/app/logs
-    healthcheck:
-      test: ["CMD", "node", "-e", "require('http').get('http://localhost:5000/api/health', (r) => {process.exit(r.statusCode === 200 ? 0 : 1)})"]
-      interval: 30s
-      timeout: 3s
-      retries: 3
-      start_period: 40s
-
-networks:
-  dashboard-network:
-    driver: bridge
-
-volumes:
-  logs:
-```
-
-### 2.4 Adicionar Health Check no Servidor
-
-Adicione este endpoint no arquivo `server/routes.ts`:
-
-```typescript
-// Health check endpoint
-app.get('/api/health', (req, res) => {
-  res.status(200).json({ status: 'ok', timestamp: new Date().toISOString() });
-});
-```
-
-### 2.5 Testar Docker Localmente
+Se ainda não tem o Portainer instalado:
 
 ```bash
-# Build da imagem
-docker-compose build
-
-# Rodar o container
-docker-compose up -d
-
-# Ver logs
-docker-compose logs -f
-
-# Parar
-docker-compose down
-```
-
----
-
-## 🖥️ Parte 3: Configurar VPS
-
-### 3.1 Conectar na VPS via SSH
-
-```bash
-ssh root@seu-ip-vps
-```
-
-### 3.2 Instalar Docker
-
-```bash
-# Atualizar pacotes
-apt update && apt upgrade -y
-
-# Instalar dependências
-apt install -y apt-transport-https ca-certificates curl software-properties-common
-
-# Adicionar chave GPG do Docker
-curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /usr/share/keyrings/docker-archive-keyring.gpg
-
-# Adicionar repositório Docker
-echo "deb [arch=amd64 signed-by=/usr/share/keyrings/docker-archive-keyring.gpg] https://download.docker.com/linux/ubuntu $(lsb_release -cs) stable" | tee /etc/apt/sources.list.d/docker.list > /dev/null
-
-# Instalar Docker
-apt update
-apt install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
-
-# Verificar instalação
-docker --version
-docker compose version
-```
-
-### 3.3 Instalar Portainer.io
-
-```bash
-# Criar volume para dados do Portainer
+# Criar volume para dados
 docker volume create portainer_data
 
 # Instalar Portainer
 docker run -d \
   -p 9000:9000 \
-  -p 9443:9443 \
+  -p 8000:8000 \
   --name portainer \
-  --restart=always \
+  --restart=unless-stopped \
   -v /var/run/docker.sock:/var/run/docker.sock \
   -v portainer_data:/data \
   portainer/portainer-ce:latest
-
-# Verificar se está rodando
-docker ps
 ```
 
-**Acesse o Portainer:**
-- HTTP: `http://seu-ip-vps:9000`
-- HTTPS: `https://seu-ip-vps:9443`
-
-**Configure a senha de admin** na primeira vez.
-
-### 3.4 Configurar Firewall
-
-```bash
-# Instalar UFW (se não tiver)
-apt install -y ufw
-
-# Permitir SSH (IMPORTANTE!)
-ufw allow 22/tcp
-
-# Permitir HTTP e HTTPS
-ufw allow 80/tcp
-ufw allow 443/tcp
-
-# Permitir porta do dashboard
-ufw allow 5000/tcp
-
-# Permitir Portainer
-ufw allow 9000/tcp
-ufw allow 9443/tcp
-
-# Ativar firewall
-ufw enable
-
-# Verificar status
-ufw status
-```
+Acesse: `http://SEU_IP:9000`
 
 ---
 
-## 📦 Parte 4: Deploy via Portainer.io
+## 📦 2. Preparar o Repositório Git
 
-### 4.1 Fazer Upload do Projeto
+### 2.1 Fazer commit dos arquivos necessários
 
-**Opção A: Via Git (Recomendado)**
+Certifique-se que seu repositório tem:
+- ✅ `Dockerfile`
+- ✅ `docker-compose.portainer.yml`
+- ✅ Todo código fonte
 
-1. No Portainer, vá em **Stacks** → **Add Stack**
-2. Nome: `marketing-dashboard`
-3. Build method: **Repository**
-4. Repository URL: `https://github.com/seu-usuario/seu-repositorio`
-5. Repository reference: `main` (ou sua branch)
-6. Compose path: `docker-compose.yml`
-
-**Opção B: Via Upload Manual**
-
-1. Comprima seu projeto (excluindo node_modules):
-   ```bash
-   tar -czf dashboard.tar.gz --exclude=node_modules --exclude=.git .
-   ```
-2. No Portainer, vá em **Stacks** → **Add Stack**
-3. Build method: **Upload**
-4. Faça upload do arquivo `dashboard.tar.gz`
-
-### 4.2 Configurar Variáveis de Ambiente no Portainer
-
-Na seção **Environment variables**, adicione:
-
+```bash
+git add .
+git commit -m "Deploy ready"
+git push origin main
 ```
+
+### 2.2 Configurar acesso ao repositório
+
+**Repositório Público:**
+- Nenhuma configuração extra necessária
+
+**Repositório Privado:**
+1. GitHub → Settings → Developer settings → Personal access tokens → Generate new token
+2. Permissões: `repo` (todas)
+3. Copie o token gerado
+
+---
+
+## 🎯 3. Deploy no Portainer
+
+### 3.1 Criar a Stack
+
+1. Acesse Portainer: `http://SEU_IP:9000`
+2. Navegue: **Stacks** → **+ Add stack**
+3. Nome da stack: `marketing-dashboard-arven`
+4. Build method: Selecione **Git Repository**
+
+### 3.2 Configurar o Repositório
+
+**Repository URL:**
+```
+https://github.com/seu-usuario/seu-repositorio
+```
+
+Se privado, use:
+```
+https://SEU_TOKEN@github.com/seu-usuario/seu-repositorio.git
+```
+
+**Repository reference:**
+```
+refs/heads/main
+```
+(ou `refs/heads/master` se usa master)
+
+**Compose path:**
+```
+docker-compose.portainer.yml
+```
+
+### 3.3 Configurar Variáveis de Ambiente
+
+Clique em **Advanced mode** e adicione:
+
+```env
+# Supabase (obrigatório)
 VITE_SUPABASE_URL=https://seu-projeto.supabase.co
-VITE_SUPABASE_ANON_KEY=sua-chave-anon
-SUPABASE_SERVICE_ROLE_KEY=sua-service-role-key
+VITE_SUPABASE_ANON_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+SUPABASE_SERVICE_ROLE_KEY=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
 DATABASE_URL=postgresql://postgres:senha@db.seu-projeto.supabase.co:5432/postgres
-SESSION_SECRET=sua-session-secret-gerada
-VITE_APP_NAME=Dashboard Cliente
-VITE_APP_DESCRIPTION=Plataforma de Marketing
-VITE_COMPANY_NAME=Empresa Cliente
-VITE_LOGO_URL=/logo.png
+
+# Session Secret (obrigatório - gere um novo)
+SESSION_SECRET=seu_secret_aleatorio_64_caracteres
+
+# White Label ARVEN (opcional - já tem valores padrão)
+VITE_APP_NAME=Dashboard ARVEN
+VITE_COMPANY_NAME=ARVEN Marketing
+VITE_APP_DESCRIPTION=Plataforma de Inteligência de Marketing
+VITE_LOGO_URL=/arven-logo.png
 ```
 
-### 4.3 Deploy da Stack
-
-1. Clique em **Deploy the stack**
-2. Aguarde o build e deploy
-3. Verifique os logs em **Containers** → `marketing-dashboard` → **Logs**
-
-### 4.4 Verificar se Está Rodando
-
+**Gerar SESSION_SECRET:**
 ```bash
-# Via SSH
-docker ps
-
-# Ver logs
-docker logs marketing-dashboard -f
+node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
 
-Acesse: `http://seu-ip-vps:5000`
+### 3.4 Auto-Update (Opcional)
+
+Para atualizar automaticamente quando houver mudanças no Git:
+
+1. Marque: **☑ Enable GitOps updates**
+2. **Fetch interval:** `5` minutos
+
+### 3.5 Deploy!
+
+1. Revise todas as configurações
+2. Clique em **Deploy the stack**
+3. Aguarde o build (5-10 minutos na primeira vez)
 
 ---
 
-## 🌐 Parte 5: Configurar Domínio e SSL (Nginx + Let's Encrypt)
+## ✅ 4. Verificar o Deploy
 
-### 5.1 Instalar Nginx
+### 4.1 Monitorar Logs
 
+No Portainer:
+- **Stacks** → `marketing-dashboard-arven` → Ver container → **Logs**
+
+Ou no servidor:
 ```bash
-apt install -y nginx
+docker logs marketing-dashboard-arven -f
 ```
 
-### 5.2 Configurar Nginx como Reverse Proxy
+### 4.2 Testar Aplicação
 
-Crie o arquivo `/etc/nginx/sites-available/dashboard`:
+```bash
+# Health check
+curl http://localhost:5000/api/health
+```
+
+Resposta esperada:
+```json
+{
+  "status": "ok",
+  "timestamp": "2024-11-05T...",
+  "uptime": 123.45
+}
+```
+
+### 4.3 Acessar
+
+- **Servidor:** `http://localhost:5000`
+- **Externo:** `http://SEU_IP:5000`
+
+---
+
+## 🔄 5. Atualizar a Aplicação
+
+### Método Automático (com GitOps ativado)
+
+```bash
+# Faça suas alterações
+git add .
+git commit -m "Atualização"
+git push origin main
+
+# Aguarde 5 minutos - Portainer atualiza sozinho!
+```
+
+### Método Manual
+
+```bash
+# 1. Push para Git
+git push origin main
+
+# 2. No Portainer:
+# Stacks → marketing-dashboard-arven → Pull and redeploy
+```
+
+### Webhook (CI/CD Avançado)
+
+1. **Portainer:** Stacks → `marketing-dashboard-arven` → Webhooks → Create webhook
+2. Copie a URL gerada
+3. **GitHub:** Settings → Webhooks → Add webhook
+   - Payload URL: Cole a URL do Portainer
+   - Content type: `application/json`
+   - Events: Just the push event
+
+Agora cada `git push` faz deploy automático! 🚀
+
+---
+
+## 🌐 6. Domínio e SSL (Opcional)
+
+### 6.1 Instalar Nginx
+
+```bash
+sudo apt update
+sudo apt install nginx certbot python3-certbot-nginx -y
+```
+
+### 6.2 Configurar Nginx
+
+Crie `/etc/nginx/sites-available/dashboard`:
 
 ```nginx
 server {
     listen 80;
-    server_name dashboard.seudominio.com;
+    server_name seu-dominio.com www.seu-dominio.com;
 
     location / {
         proxy_pass http://localhost:5000;
@@ -407,188 +239,88 @@ server {
 }
 ```
 
-Ative o site:
 ```bash
-ln -s /etc/nginx/sites-available/dashboard /etc/nginx/sites-enabled/
-nginx -t
-systemctl restart nginx
+# Ativar
+sudo ln -s /etc/nginx/sites-available/dashboard /etc/nginx/sites-enabled/
+sudo nginx -t
+sudo systemctl reload nginx
 ```
 
-### 5.3 Instalar Certbot (SSL Grátis)
+### 6.3 SSL com Certbot
 
 ```bash
-# Instalar Certbot
-apt install -y certbot python3-certbot-nginx
-
-# Gerar certificado SSL
-certbot --nginx -d dashboard.seudominio.com
-
-# Renovação automática (já configurado)
-certbot renew --dry-run
+sudo certbot --nginx -d seu-dominio.com -d www.seu-dominio.com
 ```
 
-**Acesse:** `https://dashboard.seudominio.com`
+Acesse: `https://seu-dominio.com` ✅
 
 ---
 
-## 🔄 Parte 6: Atualizações e Manutenção
-
-### 6.1 Atualizar a Aplicação via Portainer
-
-1. Vá em **Stacks** → `marketing-dashboard`
-2. Clique em **Editor**
-3. Clique em **Pull and redeploy**
-4. Ou faça git pull se conectado ao repositório
-
-### 6.2 Atualizar via SSH
-
-```bash
-# Navegar até o diretório
-cd /caminho/do/projeto
-
-# Pull das mudanças
-git pull origin main
-
-# Rebuild e restart
-docker-compose down
-docker-compose build --no-cache
-docker-compose up -d
-```
-
-### 6.3 Backup do Banco de Dados
-
-```bash
-# Backup manual
-pg_dump $DATABASE_URL > backup-$(date +%Y%m%d).sql
-
-# Backup automático (cron)
-crontab -e
-
-# Adicionar linha (backup diário às 3h)
-0 3 * * * pg_dump $DATABASE_URL > /backups/db-$(date +\%Y\%m\%d).sql
-```
-
-### 6.4 Ver Logs
-
-```bash
-# Logs do container
-docker logs marketing-dashboard -f
-
-# Logs do Nginx
-tail -f /var/log/nginx/access.log
-tail -f /var/log/nginx/error.log
-```
-
----
-
-## 🛡️ Parte 7: Segurança
-
-### 7.1 Configurar SSL/HTTPS Obrigatório
-
-No Nginx, adicione redirect:
-```nginx
-server {
-    listen 80;
-    server_name dashboard.seudominio.com;
-    return 301 https://$server_name$request_uri;
-}
-```
-
-### 7.2 Proteger Portainer com Senha Forte
-
-1. Acesse Portainer
-2. **Settings** → **Authentication**
-3. Configure senha forte de admin
-4. Habilite 2FA se disponível
-
-### 7.3 Restringir Acesso ao Portainer por IP (Opcional)
-
-```bash
-# No firewall, permitir apenas seu IP
-ufw delete allow 9000/tcp
-ufw allow from SEU_IP to any port 9000
-```
-
----
-
-## 📊 Parte 8: Monitoramento
-
-### 8.1 Health Checks
-
-O Docker já monitora via health check configurado. Veja status:
-```bash
-docker ps
-# Coluna STATUS mostrará "healthy" ou "unhealthy"
-```
-
-### 8.2 Monitoramento de Recursos no Portainer
-
-1. Acesse **Containers** → `marketing-dashboard`
-2. Veja gráficos de CPU, Memória, Rede
-3. Configure alertas em **Notifications**
-
----
-
-## 🎯 Checklist Final
-
-- [ ] VPS configurada com Docker e Portainer
-- [ ] Variáveis de ambiente configuradas
-- [ ] Banco de dados Supabase criado e tabelas configuradas
-- [ ] Container rodando sem erros
-- [ ] Health check passando
-- [ ] Domínio apontando para VPS
-- [ ] SSL/HTTPS configurado
-- [ ] Firewall configurado
-- [ ] Backup automático configurado
-- [ ] Dashboard acessível via HTTPS
-
----
-
-## 🆘 Troubleshooting
+## 🐛 Troubleshooting
 
 ### Container não inicia
-```bash
-# Ver logs detalhados
-docker logs marketing-dashboard
 
-# Verificar variáveis de ambiente
-docker exec marketing-dashboard env
+```bash
+# Ver logs completos
+docker logs marketing-dashboard-arven --tail 200
+
+# Verificar status
+docker ps -a
 ```
+
+### Erro de autenticação Git
+
+- Verifique se o token tem permissão `repo`
+- Use: `https://TOKEN@github.com/user/repo.git`
+- Para público, não use token
 
 ### Erro de conexão com banco
-- Verifique `DATABASE_URL` no `.env`
-- Teste conexão: `psql $DATABASE_URL`
-- Verifique firewall do Supabase
 
-### Porta 5000 já em uso
 ```bash
-# Ver o que está usando a porta
-lsof -i :5000
-# ou
-netstat -tulpn | grep 5000
-
-# Matar processo
-kill -9 PID
+# Testar conexão
+docker exec -it marketing-dashboard-arven node -e "require('@neondatabase/serverless').neon(process.env.DATABASE_URL)('SELECT 1').then(() => console.log('✅ DB OK')).catch(e => console.log('❌ Error:', e.message))"
 ```
 
-### SSL não funciona
-```bash
-# Renovar certificado
-certbot renew --force-renewal
+### Build falha
 
-# Verificar configuração Nginx
-nginx -t
+```bash
+# Ver logs do build
+docker logs marketing-dashboard-arven -f
+
+# Testar build localmente
+git clone seu-repo
+cd seu-repo
+docker build -t teste .
 ```
 
 ---
 
-## 📞 Suporte
+## 📋 Checklist Final
 
-Para problemas ou dúvidas:
-- Documentação Docker: https://docs.docker.com
-- Documentação Portainer: https://docs.portainer.io
-- Supabase: https://supabase.com/docs
+Antes de fazer deploy:
+- [ ] Código commitado no Git
+- [ ] `Dockerfile` no repositório
+- [ ] `docker-compose.portainer.yml` no repositório
+- [ ] Portainer instalado
+- [ ] Credenciais Supabase prontas
+- [ ] SESSION_SECRET gerado
+
+Durante deploy:
+- [ ] Repository URL correto
+- [ ] Branch correto (main/master)
+- [ ] Compose path: `docker-compose.portainer.yml`
+- [ ] Variáveis de ambiente configuradas
+- [ ] Deploy iniciado
+
+Após deploy:
+- [ ] Container running (`docker ps`)
+- [ ] Health check OK
+- [ ] Aplicação acessível
 
 ---
 
-**Última atualização:** Novembro 2025
+## 🎉 Pronto!
+
+Seu Dashboard ARVEN está no ar com deploy automático do Git!
+
+**Para atualizar:** Apenas faça `git push` 🚀

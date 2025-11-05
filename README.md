@@ -57,27 +57,26 @@ npm run dev
 # ✅ Acesse http://localhost:5000
 ```
 
-👉 **Veja o guia completo:** [SETUP.md](./SETUP.md)
-
-### Opção 2: Deploy com Docker (Produção)
+### Opção 2: Deploy Automático com Portainer + Git (Produção)
 
 ```bash
-# 1. Configure o .env com suas credenciais
-cp .env.example .env
+# No Portainer:
+# 1. Stacks → Add stack → Git Repository
+# 2. URL: https://github.com/seu-usuario/seu-repo
+# 3. Compose path: docker-compose.portainer.yml
+# 4. Configure variáveis de ambiente
+# 5. Deploy!
 
-# 2. Build e rode com Docker Compose
-docker-compose up -d
-
-# ✅ Acesse http://localhost:5000
+# ✅ Build automático do Git 🚀
 ```
 
-👉 **Deploy completo na VPS:** [DEPLOYMENT.md](./DEPLOYMENT.md)
+👉 **Guia completo de deploy:** [DEPLOYMENT.md](./DEPLOYMENT.md)
 
 ## 📖 Documentação
 
-- **[SETUP.md](./SETUP.md)** - Configuração passo a passo (local e produção)
+- **[DEPLOYMENT.md](./DEPLOYMENT.md)** - Deploy automático via Git + Portainer
 - **[WHITE_LABEL.md](./WHITE_LABEL.md)** - Guia de customização white label
-- **[DEPLOYMENT.md](./DEPLOYMENT.md)** - Deploy completo com Docker e Portainer.io
+- **[docker-compose.portainer.yml](./docker-compose.portainer.yml)** - Stack para Portainer
 
 ## 🎨 Configuração White Label
 
