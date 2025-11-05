@@ -995,6 +995,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
               a.action_type === 'purchase' || a.action_type === 'offsite_conversion.fb_pixel_purchase'
             )?.value || 0;
 
+            // Normalize creative type from Meta API
+            const rawType = (ad.creative?.object_type || 'IMAGE').toLowerCase();
+            let creativeType = 'image'; // default
+            
+            if (rawType.includes('video')) {
+              creativeType = 'video';
+            } else if (rawType.includes('carousel')) {
+              creativeType = 'carousel';
+            } else if (rawType.includes('share')) {
+              creativeType = 'share';
+            }
+
             const creativeRecord = {
               user_id: user.id,
               ad_id: ad.id,
@@ -1003,7 +1015,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
               adset_name: ad.adset_name,
               campaign_id: ad.campaign_id,
               campaign_name: ad.campaign_name,
-              creative_type: ad.creative?.object_type || 'image',
+              creative_type: creativeType,
               status: ad.status?.toLowerCase() || 'active',
               date: adInsight.date_start,
               impressions: parseInt(adInsight.impressions || 0),
