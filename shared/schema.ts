@@ -113,6 +113,28 @@ export interface FactAdSpend {
   createdAt?: string;
 }
 
+// ==================== FACT AD CREATIVES ====================
+
+export interface FactAdCreative {
+  id: string;
+  userId: string;
+  adId: string;
+  adName: string;
+  adsetId?: string;
+  adsetName?: string;
+  campaignId?: string;
+  campaignName?: string;
+  creativeType: 'image' | 'video' | 'carousel';
+  status: 'active' | 'paused' | 'archived';
+  date: string;
+  impressions: number;
+  reach: number;
+  clicks: number;
+  spend: string | number;
+  conversions: number;
+  createdAt?: string;
+}
+
 // ==================== FUNNEL METRICS ====================
 
 export interface FunnelMetrics {
