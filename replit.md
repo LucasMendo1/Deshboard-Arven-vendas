@@ -22,10 +22,16 @@ Preferred communication style: Simple, everyday language.
   - Added `.env.example` with all white label environment variables
   - Replaced all hardcoded "ARVEN" references with configurable variables
   - Updated Login, Dashboard, DashboardLayout, and AppSidebar components
+  - Created neutral default logo (`client/public/default-logo.svg`)
   - Added comprehensive `WHITE_LABEL.md` documentation
+- **Complete Deployment Documentation**:
+  - Created `DEPLOYMENT.md` - Guia completo de deploy com Docker e Portainer.io
+  - Created `SETUP.md` - Guia de configuração rápida local e produção
+  - Created `README.md` - Documentação principal do projeto
+  - Added `Dockerfile`, `docker-compose.yml`, `.dockerignore` para containerização
+  - Added health check endpoint (`/api/health`) para monitoramento
 - **Custom Date Range Selection**: Implemented comprehensive custom date range picker across Dashboard and Comparação pages
 - **CSV Template with Dynamic Dates**: Updated the CSV template in the Custos page to generate dates dynamically
-- **Fixed React Hook Warnings**: Corrected useEffect in Custos.tsx to prevent controlled input warnings
 
 ## System Architecture
 

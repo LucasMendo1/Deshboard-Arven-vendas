@@ -29,6 +29,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Initialize database
   await setupDatabase();
 
+  // ============ HEALTH CHECK ENDPOINT (PUBLIC) ============
+  app.get('/api/health', (req, res) => {
+    res.status(200).json({ 
+      status: 'ok', 
+      timestamp: new Date().toISOString(),
+      uptime: process.uptime()
+    });
+  });
+
   // ============ n8n WEBHOOK ENDPOINT (PUBLIC - NO AUTH) ============
   // Receives conversion events from n8n automation workflows
   app.post('/api/webhook/checkout', async (req, res) => {
