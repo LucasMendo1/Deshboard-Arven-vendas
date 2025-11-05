@@ -1,0 +1,841 @@
+# 🎯 Prompt Completo: Dashboard ARVEN Marketing Intelligence
+
+## 📋 Visão Geral do Sistema
+
+Crie uma **plataforma completa de inteligência de marketing digital** para a ARVEN (Assessoria de Aquisição) que integre:
+- Dashboard de métricas de funil completo
+- Sistema avançado de rastreamento e análise de criativos via UTMs
+- Webhook para captura de conversões do checkout
+- Cruzamento automático de dados de custo x vendas x criativos
+- Análise de ROAS, top criativos e performance temporal
+
+---
+
+## 🎨 Identidade Visual e Design
+
+### Paleta de Cores
+- **Primária:** Gradiente azul escuro (#2D4A6F) → preto (#000000)
+- **Secundária:** Azul médio (#4A6FA5) para destaques
+- **Acentos:** Branco (#FFFFFF) e cinza claro (#E5E7EB)
+- **Status:** Verde (#10B981), Vermelho (#EF4444), Amarelo (#F59E0B)
+
+### Design System
+- Logo: "ARVEN - Assessoria de Aquisição" (conforme imagem fornecida)
+- Tema: Dark mode como padrão
+- Efeitos: Glassmorphism, sombras suaves, animações fluidas
+- Tipografia: Inter ou sistema (SF Pro/Segoe UI)
+- Layout: Sidebar + header + conteúdo responsivo
+
+---
+
+## 🔐 Autenticação e Segurança (Supabase Auth)
+
+### Funcionalidades de Autenticação
+```typescript
+- Login com email/senha
+- Registro de novos usuários
+- Recuperação de senha (email magic link)
+- Sessão persistente (remember me)
+- Logout com limpeza de sessão
+- Proteção de rotas (middleware)
+- Níveis de permissão: Admin, Analista, Visualizador
+```
+
+### Tela de Login
+- Logo ARVEN centralizado
+- Formulário minimalista
+- Validação em tempo real
+- Mensagens de erro amigáveis
+- Link "Esqueci minha senha"
+- Opção "Continuar com Google" (opcional)
+
+---
+
+## 🗄️ Arquitetura de Banco de Dados (Supabase/PostgreSQL)
+
+### 1. **Tabela: users** (via Supabase Auth)
+```sql
+-- Gerenciada automaticamente pelo Supabase
+-- Campos customizados via user_metadata:
+{
+  "full_name": "João Silva",
+  "company": "ARVEN",
+  "role": "admin" | "analyst" | "viewer"
+}
+```
+
+### 2. **Tabela: fact_orders** (Pedidos e Conversões)
+```sql
+CREATE TABLE fact_orders (
+  -- Identificação
+  order_id TEXT PRIMARY KEY,
+  event_id TEXT UNIQUE NOT NULL,
+  user_id UUID REFERENCES auth.users NOT NULL,
+  
+  -- Temporal
+  event_time_utc TIMESTAMPTZ NOT NULL,
+  event_time_brt TIMESTAMPTZ NOT NULL,
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  
+  -- Status e Valores
+  status TEXT NOT NULL, -- paid | refunded | chargeback | pending
+  revenue_gross DECIMAL(10,2) NOT NULL,
+  discount_value DECIMAL(10,2) DEFAULT 0,
+  revenue_net DECIMAL(10,2) GENERATED ALWAYS AS (revenue_gross - discount_value) STORED,
+  currency TEXT DEFAULT 'BRL',
+  
+  -- Cliente (privacidade)
+  email_hash_sha256 TEXT,
+  client_id TEXT, -- GA4/UUID de sessão
+  country TEXT DEFAULT 'BR',
+  
+  -- IDs de Clique (atribuição)
+  fbclid TEXT,
+  gclid TEXT,
+  ttclid TEXT,
+  
+  -- UTMs Personalizadas
+  utm_source TEXT, -- facebook | google | tiktok
+  utm_medium TEXT, -- paid_social | paid_search | display
+  utm_campaign TEXT, -- bf25_camisa_termica
+  utm_content TEXT, -- CRV123_video_azul_15s (contém ID do criativo)
+  utm_term TEXT, -- ADSET_lookalike1p_m25-44
+  utm_id TEXT, -- AD1234567890 (ID oficial do anúncio na plataforma)
+  utm_placement TEXT, -- feed | stories | search
+  utm_platform TEXT -- meta | google | tiktok
+);
+
+-- Índices para performance
+CREATE INDEX idx_orders_utm_id ON fact_orders(utm_id);
+CREATE INDEX idx_orders_utm_content ON fact_orders(utm_content);
+CREATE INDEX idx_orders_event_time ON fact_orders(event_time_brt);
+CREATE INDEX idx_orders_user_status ON fact_orders(user_id, status);
+```
+
+### 3. **Tabela: fact_order_items** (Itens do Pedido)
+```sql
+CREATE TABLE fact_order_items (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  order_id TEXT REFERENCES fact_orders NOT NULL,
+  user_id UUID REFERENCES auth.users NOT NULL,
+  
+  sku TEXT NOT NULL,
+  product_name TEXT,
+  category TEXT,
+  qty INTEGER NOT NULL,
+  unit_price DECIMAL(10,2) NOT NULL,
+  total_price DECIMAL(10,2) GENERATED ALWAYS AS (qty * unit_price) STORED,
+  
+  created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX idx_items_order ON fact_order_items(order_id);
+CREATE INDEX idx_items_sku ON fact_order_items(sku);
+```
+
+### 4. **Tabela: dim_creatives** (Catálogo de Criativos)
+```sql
+CREATE TABLE dim_creatives (
+  creative_key TEXT PRIMARY KEY, -- CRV123
+  user_id UUID REFERENCES auth.users NOT NULL,
+  
+  -- Metadados do Criativo
+  title TEXT NOT NULL,
+  description TEXT,
+  format TEXT, -- video | image | carousel
+  variant TEXT, -- azul | verde | preto
+  duration_sec INTEGER, -- para vídeos
+  dimensions TEXT, -- 1080x1920
+  
+  -- Assets
+  thumbnail_url TEXT,
+  file_url TEXT,
+  
+  -- Tracking
+  owner TEXT, -- Designer/Equipe
+  created_date DATE DEFAULT CURRENT_DATE,
+  status TEXT DEFAULT 'active', -- active | paused | archived
+  
+  -- Análise
+  notes TEXT,
+  tags TEXT[], -- ["black-friday", "video", "urgencia"]
+  
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX idx_creatives_user ON dim_creatives(user_id);
+CREATE INDEX idx_creatives_status ON dim_creatives(status);
+```
+
+### 5. **Tabela: fact_ad_spend** (Custo Diário por Anúncio)
+```sql
+CREATE TABLE fact_ad_spend (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES auth.users NOT NULL,
+  
+  -- Identificação
+  date DATE NOT NULL,
+  platform TEXT NOT NULL, -- meta | google | tiktok
+  utm_id TEXT NOT NULL, -- ID do anúncio (chave para join com orders)
+  campaign TEXT,
+  adset TEXT,
+  
+  -- Métricas de Custo e Entrega
+  spend DECIMAL(10,2) NOT NULL,
+  impressions INTEGER DEFAULT 0,
+  clicks INTEGER DEFAULT 0,
+  
+  -- Métricas Calculadas
+  cpc DECIMAL(10,4) GENERATED ALWAYS AS (
+    CASE WHEN clicks > 0 THEN spend / clicks ELSE NULL END
+  ) STORED,
+  ctr DECIMAL(10,6) GENERATED ALWAYS AS (
+    CASE WHEN impressions > 0 THEN clicks::DECIMAL / impressions ELSE NULL END
+  ) STORED,
+  cpm DECIMAL(10,4) GENERATED ALWAYS AS (
+    CASE WHEN impressions > 0 THEN (spend / impressions) * 1000 ELSE NULL END
+  ) STORED,
+  
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  
+  UNIQUE(date, utm_id)
+);
+
+CREATE INDEX idx_spend_utm_date ON fact_ad_spend(utm_id, date);
+CREATE INDEX idx_spend_platform_date ON fact_ad_spend(platform, date);
+CREATE INDEX idx_spend_user ON fact_ad_spend(user_id);
+```
+
+### 6. **Tabela: metrics_traffic** (Tráfego Geral)
+```sql
+CREATE TABLE metrics_traffic (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES auth.users NOT NULL,
+  date DATE NOT NULL,
+  
+  sessions INTEGER NOT NULL,
+  unique_users INTEGER NOT NULL,
+  bounce_rate DECIMAL(5,2), -- percentual
+  pages_per_session DECIMAL(5,2),
+  avg_time_on_site INTEGER, -- segundos
+  
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  
+  UNIQUE(user_id, date)
+);
+```
+
+### 7. **Tabela: metrics_engagement** (Engajamento)
+```sql
+CREATE TABLE metrics_engagement (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES auth.users NOT NULL,
+  date DATE NOT NULL,
+  
+  leads_generated INTEGER DEFAULT 0,
+  email_open_rate DECIMAL(5,2),
+  email_ctr DECIMAL(5,2),
+  social_engagement INTEGER DEFAULT 0,
+  cpl DECIMAL(10,2), -- custo por lead
+  
+  created_at TIMESTAMPTZ DEFAULT NOW(),
+  
+  UNIQUE(user_id, date)
+);
+```
+
+### 8. **Tabela: map_utm_content** (Parser de UTM Content)
+```sql
+CREATE TABLE map_utm_content (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES auth.users NOT NULL,
+  
+  utm_content_raw TEXT UNIQUE NOT NULL,
+  creative_key TEXT REFERENCES dim_creatives,
+  format TEXT, -- extraído via regex
+  variant TEXT,
+  duration TEXT,
+  
+  parsed_at TIMESTAMPTZ DEFAULT NOW()
+);
+```
+
+### 9. **View: vw_creative_performance** (Performance Consolidada)
+```sql
+CREATE OR REPLACE VIEW vw_creative_performance AS
+WITH sales AS (
+  SELECT
+    REGEXP_REPLACE(utm_content, '^([A-Z]+[0-9]+).*$', '\1') AS creative_key,
+    utm_id,
+    DATE(event_time_brt) AS dt,
+    SUM(revenue_net) AS revenue,
+    COUNT(DISTINCT order_id) AS orders,
+    user_id
+  FROM fact_orders
+  WHERE status = 'paid'
+  GROUP BY 1,2,3,5
+),
+costs AS (
+  SELECT
+    utm_id,
+    date AS dt,
+    SUM(spend) AS spend,
+    SUM(impressions) AS impressions,
+    SUM(clicks) AS clicks,
+    user_id
+  FROM fact_ad_spend
+  GROUP BY 1,2,4
+)
+SELECT
+  s.user_id,
+  s.creative_key,
+  dc.title AS creative_title,
+  dc.format,
+  dc.variant,
+  s.utm_id,
+  s.dt AS date,
+  c.impressions,
+  c.clicks,
+  c.spend,
+  s.orders,
+  s.revenue,
+  CASE WHEN c.spend > 0 THEN s.revenue / c.spend ELSE NULL END AS roas,
+  CASE WHEN c.clicks > 0 THEN c.spend / c.clicks ELSE NULL END AS cpc,
+  CASE WHEN c.impressions > 0 THEN c.clicks::DECIMAL / c.impressions ELSE NULL END AS ctr,
+  CASE WHEN c.clicks > 0 THEN s.orders::DECIMAL / c.clicks ELSE NULL END AS conv_rate
+FROM sales s
+LEFT JOIN costs c ON s.utm_id = c.utm_id AND s.dt = c.dt AND s.user_id = c.user_id
+LEFT JOIN dim_creatives dc ON s.creative_key = dc.creative_key AND s.user_id = dc.user_id;
+```
+
+---
+
+## 🔗 Sistema de Webhook (Captura de Conversões)
+
+### Endpoint: `POST /api/webhook/checkout`
+
+**Payload Padrão do Webhook:**
+```json
+{
+  "event": "purchase",
+  "event_id": "evt_9f3b4a5c...",
+  "order_id": "ORD_2025_000123",
+  "status": "paid",
+  "event_time": "2025-11-04T13:27:11-03:00",
+  
+  "customer": {
+    "email_hash_sha256": "abc123...",
+    "country": "BR"
+  },
+  
+  "revenue": 289.90,
+  "currency": "BRL",
+  "discount_value": 20.00,
+  
+  "items": [
+    {
+      "sku": "CAMISA-TERMICA-P",
+      "product_name": "Camisa Térmica Preta",
+      "qty": 1,
+      "unit_price": 309.90,
+      "category": "Roupas"
+    }
+  ],
+  
+  "session": {
+    "client_id": "GA1.2.123456789.1234567890",
+    "fbclid": "IwAR...",
+    "gclid": "Cj0KCQ...",
+    "ttclid": "..."
+  },
+  
+  "utm": {
+    "source": "facebook",
+    "medium": "paid_social",
+    "campaign": "bf25_camisa_termica",
+    "content": "CRV123_video_azul_15s",
+    "term": "ADSET_lookalike1p_m25-44",
+    "id": "AD1234567890",
+    "placement": "feed",
+    "platform": "meta"
+  }
+}
+```
+
+### Implementação do Webhook (Supabase Edge Function)
+
+```typescript
+import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+
+serve(async (req) => {
+  if (req.method !== "POST") {
+    return new Response("Method not allowed", { status: 405 });
+  }
+
+  const supabase = createClient(
+    Deno.env.get("SUPABASE_URL")!,
+    Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!
+  );
+
+  try {
+    const body = await req.json();
+    
+    // Validação básica
+    if (!body.order_id || !body.revenue) {
+      return new Response("Invalid payload", { status: 400 });
+    }
+
+    // Conversão de timezone
+    const eventTimeUTC = new Date(body.event_time).toISOString();
+    const eventTimeBRT = new Date(body.event_time).toLocaleString("en-US", {
+      timeZone: "America/Sao_Paulo"
+    });
+
+    // Inserir pedido (com idempotência via event_id único)
+    const { error: orderError } = await supabase
+      .from("fact_orders")
+      .insert({
+        order_id: body.order_id,
+        event_id: body.event_id,
+        user_id: body.user_id, // Passar do sistema de checkout
+        event_time_utc: eventTimeUTC,
+        event_time_brt: eventTimeBRT,
+        status: body.status,
+        revenue_gross: body.revenue,
+        discount_value: body.discount_value || 0,
+        currency: body.currency,
+        email_hash_sha256: body.customer?.email_hash_sha256,
+        client_id: body.session?.client_id,
+        country: body.customer?.country || "BR",
+        fbclid: body.session?.fbclid,
+        gclid: body.session?.gclid,
+        ttclid: body.session?.ttclid,
+        utm_source: body.utm?.source,
+        utm_medium: body.utm?.medium,
+        utm_campaign: body.utm?.campaign,
+        utm_content: body.utm?.content,
+        utm_term: body.utm?.term,
+        utm_id: body.utm?.id,
+        utm_placement: body.utm?.placement,
+        utm_platform: body.utm?.platform
+      });
+
+    if (orderError && !orderError.message.includes("duplicate")) {
+      throw orderError;
+    }
+
+    // Inserir itens do pedido
+    if (body.items && body.items.length > 0) {
+      const items = body.items.map((item: any) => ({
+        order_id: body.order_id,
+        user_id: body.user_id,
+        sku: item.sku,
+        product_name: item.product_name,
+        category: item.category,
+        qty: item.qty,
+        unit_price: item.unit_price
+      }));
+
+      await supabase.from("fact_order_items").insert(items);
+    }
+
+    return new Response(JSON.stringify({ success: true }), {
+      status: 200,
+      headers: { "Content-Type": "application/json" }
+    });
+
+  } catch (error) {
+    console.error("Webhook error:", error);
+    return new Response(JSON.stringify({ error: error.message }), {
+      status: 500,
+      headers: { "Content-Type": "application/json" }
+    });
+  }
+});
+```
+
+---
+
+## 📊 Dashboard: Estrutura de Páginas e Componentes
+
+### 🏠 **1. Visão Geral (Home)**
+
+**KPIs Principais (Cards):**
+- Receita Total (com variação % vs período anterior)
+- ROAS Médio
+- Total de Pedidos
+- Ticket Médio
+- CAC (Custo de Aquisição)
+- Taxa de Conversão Total do Funil
+
+**Gráficos:**
+- Linha temporal: Receita diária últimos 30 dias
+- Barra: Receita por plataforma (Meta, Google, TikTok)
+- Pizza: Distribuição de tráfego por fonte
+
+---
+
+### 🎨 **2. Análise de Criativos (NOVA PÁGINA - DESTAQUE)**
+
+#### **Top Criativos**
+Tabela rankeada com:
+- Thumbnail do criativo
+- Título/ID (ex: CRV123)
+- Formato (vídeo/imagem)
+- Variante (cor/estilo)
+- Receita gerada
+- ROAS
+- Pedidos
+- Taxa de conversão
+- Investimento (spend)
+- Trend (últimos 7 dias: ↑↓→)
+- Ações: Ver detalhes, Editar, Arquivar
+
+**Filtros:**
+- Período customizado
+- Plataforma (Meta, Google, TikTok)
+- Formato (vídeo, imagem, carousel)
+- Status (ativo, pausado, arquivado)
+- Ordenar por: Receita, ROAS, Conversão
+
+#### **Performance Temporal de Criativos**
+Gráfico de linhas múltiplas:
+- Eixo X: Data
+- Eixo Y: Receita
+- Linhas: Top 5 criativos (cores diferentes)
+- Tooltip: Detalhes ao passar mouse
+
+#### **Heatmap: Quando Cada Criativo Vende**
+Matriz visual:
+- Linhas: Criativos (top 20)
+- Colunas: Hora do dia ou dia da semana
+- Cor: Intensidade de vendas (gradiente verde)
+
+#### **Funil de Criativo Individual**
+Ao clicar em um criativo, modal/página com:
+1. Impressões
+2. Cliques (CTR)
+3. Sessões no site
+4. Pedidos (Taxa de conversão)
+5. Receita (ROAS)
+
+Gráfico de funil visual animado.
+
+#### **Comparador de Criativos**
+Seleção de 2-4 criativos para comparar lado a lado:
+- Métricas principais em colunas
+- Gráficos de performance temporal sobrepostos
+
+---
+
+### 📈 **3. Tráfego (Topo do Funil)**
+
+**Métricas:**
+- Sessões/Visitas
+- Usuários únicos
+- Taxa de rejeição
+- Páginas por sessão
+- Tempo médio no site
+
+**Gráficos:**
+- Fontes de tráfego (orgânico, pago, direto, social)
+- CTR por canal
+- CPC por campanha
+
+---
+
+### 💬 **4. Engajamento (Meio do Funil)**
+
+**Métricas:**
+- Leads gerados
+- Taxa visitante → lead
+- Email open rate & CTR
+- Engajamento social
+- CPL
+
+**Gráficos:**
+- Evolução de leads ao longo do tempo
+- Custo por lead por canal
+
+---
+
+### 💰 **5. Conversão e Vendas (Fundo do Funil)**
+
+**Métricas:**
+- Taxa lead → cliente
+- Vendas totais
+- Receita
+- Ticket médio
+- ROI / ROAS
+- CAC vs LTV
+- Taxa de recompra
+- Carrinhos abandonados
+
+**Gráficos:**
+- Funil completo: Visitantes → Leads → Clientes
+- Receita por produto/categoria
+- Análise de cohort (retenção)
+
+---
+
+### 🛠️ **6. Configurações e Gestão**
+
+#### **6.1. Cadastro de Criativos**
+Formulário para adicionar novos criativos:
+- ID/Título
+- Upload de thumbnail
+- Formato, variante, duração
+- Tags
+- Dono/Designer
+- Notas
+
+#### **6.2. Importação de Dados de Custo**
+Upload CSV com:
+- Data, plataforma, utm_id, campaign, adset, spend, impressions, clicks
+
+Parser automático e inserção em `fact_ad_spend`.
+
+#### **6.3. Gerenciamento de Usuários**
+- Adicionar/remover analistas
+- Definir permissões (admin, analista, viewer)
+
+#### **6.4. Webhooks**
+- Status do webhook (última recebida, erros)
+- Logs recentes
+- Configuração de URL/secret
+
+---
+
+## 🧮 Queries SQL Prontas (para Backend/API)
+
+### **Q1: Top 20 Criativos por Receita (últimos 30 dias)**
+```sql
+SELECT
+  REGEXP_REPLACE(utm_content, '^([A-Z]+[0-9]+).*$', '\1') AS creative_key,
+  dc.title,
+  dc.format,
+  dc.variant,
+  SUM(revenue_net) AS total_revenue,
+  COUNT(DISTINCT order_id) AS orders,
+  SUM(revenue_net) / NULLIF(COUNT(DISTINCT order_id), 0) AS avg_ticket
+FROM fact_orders fo
+LEFT JOIN dim_creatives dc 
+  ON REGEXP_REPLACE(fo.utm_content, '^([A-Z]+[0-9]+).*$', '\1') = dc.creative_key
+WHERE fo.status = 'paid'
+  AND fo.event_time_brt >= CURRENT_DATE - INTERVAL '30 days'
+  AND fo.user_id = $1
+GROUP BY 1, 2, 3, 4
+ORDER BY total_revenue DESC
+LIMIT 20;
+```
+
+### **Q2: ROAS por Criativo (com custo)**
+```sql
+SELECT
+  creative_key,
+  creative_title,
+  format,
+  date,
+  impressions,
+  clicks,
+  spend,
+  orders,
+  revenue,
+  roas,
+  ctr,
+  conv_rate
+FROM vw_creative_performance
+WHERE user_id = $1
+  AND date >= $2
+  AND date <= $3
+ORDER BY date DESC, roas DESC NULLS LAST;
+```
+
+### **Q3: Timeline de Vendas por Criativo**
+```sql
+SELECT
+  DATE(event_time_brt) AS date,
+  REGEXP_REPLACE(utm_content, '^([A-Z]+[0-9]+).*$', '\1') AS creative_key,
+  SUM(revenue_net) AS revenue,
+  COUNT(*) AS orders
+FROM fact_orders
+WHERE status = 'paid'
+  AND user_id = $1
+  AND event_time_brt >= $2
+GROUP BY 1, 2
+ORDER BY date ASC, revenue DESC;
+```
+
+### **Q4: Taxa de Conversão por Criativo**
+```sql
+WITH clicks AS (
+  SELECT 
+    utm_id,
+    date,
+    SUM(clicks) AS total_clicks
+  FROM fact_ad_spend
+  WHERE user_id = $1
+  GROUP BY 1, 2
+),
+orders AS (
+  SELECT 
+    utm_id,
+    DATE(event_time_brt) AS date,
+    COUNT(*) AS total_orders
+  FROM fact_orders
+  WHERE status = 'paid' AND user_id = $1
+  GROUP BY 1, 2
+)
+SELECT
+  o.utm_id,
+  o.date,
+  c.total_clicks,
+  o.total_orders,
+  CASE 
+    WHEN c.total_clicks > 0 
+    THEN (o.total_orders::DECIMAL / c.total_clicks) * 100
+    ELSE NULL 
+  END AS conversion_rate
+FROM orders o
+LEFT JOIN clicks c USING (utm_id, date)
+ORDER BY o.date DESC;
+```
+
+### **Q5: Heatmap - Vendas por Criativo e Hora do Dia**
+```sql
+SELECT
+  REGEXP_REPLACE(utm_content, '^([A-Z]+[0-9]+).*$', '\1') AS creative_key,
+  EXTRACT(HOUR FROM event_time_brt) AS hour_of_day,
+  COUNT(*) AS orders,
+  SUM(revenue_net) AS revenue
+FROM fact_orders
+WHERE status = 'paid'
+  AND user_id = $1
+  AND event_time_brt >= CURRENT_DATE - INTERVAL '30 days'
+GROUP BY 1, 2
+ORDER BY 1, 2;
+```
+
+### **Q6: Funil Completo (Visitantes → Leads → Clientes)**
+```sql
+WITH funnel AS (
+  SELECT
+    (SELECT SUM(sessions) FROM metrics_traffic WHERE user_id = $1 AND date >= $2) AS visitors,
+    (SELECT SUM(leads_generated) FROM metrics_engagement WHERE user_id = $1 AND date >= $2) AS leads,
+    (SELECT COUNT(DISTINCT order_id) FROM fact_orders WHERE user_id = $1 AND status = 'paid' AND event_time_brt >= $2) AS customers
+)
+SELECT
+  visitors,
+  leads,
+  customers,
+  CASE WHEN visitors > 0 THEN (leads::DECIMAL / visitors) * 100 ELSE 0 END AS visitor_to_lead_rate,
+  CASE WHEN leads > 0 THEN (customers::DECIMAL / leads) * 100 ELSE 0 END AS lead_to_customer_rate,
+  CASE WHEN visitors > 0 THEN (customers::DECIMAL / visitors) * 100 ELSE 0 END AS total_conversion_rate
+FROM funnel;
+```
+
+---
+
+## 🎨 Componentes React Principais
+
+### **CreativeCard.tsx**
+```typescript
+interface CreativeCardProps {
+  creative: {
+    key: string;
+    title: string;
+    thumbnail: string;
+    format: string;
+    variant: string;
+    revenue: number;
+    roas: number;
+    orders: number;
+    convRate: number;
+    trend: 'up' | 'down' | 'neutral';
+  };
+}
+```
+
+### **CreativePerformanceChart.tsx**
+Gráfico de linhas com múltiplos criativos (Recharts)
+
+### **CreativeHeatmap.tsx**
+Matriz visual de vendas por criativo x tempo
+
+### **CreativeComparator.tsx**
+Comparação lado a lado de 2-4 criativos
+
+### **FunnelChart.tsx**
+Funil visual animado com etapas e conversões
+
+---
+
+## 🚀 Fluxo de Dados Completo
+
+```mermaid
+graph TD
+    A[Anúncio com UTMs] -->|Clique| B[Landing Page]
+    B -->|Sessão rastreada| C[Checkout]
+    C -->|Webhook POST| D[Supabase Edge Function]
+    D -->|Insert| E[(fact_orders)]
+    D -->|Insert| F[(fact_order_items)]
+    
+    G[Plataforma de Anúncios] -->|CSV Export| H[Import Tool]
+    H -->|Insert| I[(fact_ad_spend)]
+    
+    E --> J[View: vw_creative_performance]
+    I --> J
+    
+    J -->|Query| K[Dashboard React]
+    K -->|Display| L[Análise de Criativos]
+    K -->|Display| M[Métricas de Funil]
+    K -->|Display| N[ROAS & Performance]
+```
+
+---
+
+## ✅ Checklist de Funcionalidades
+
+### MVP (Fase 1)
+- [ ] Sistema de autenticação completo
+- [ ] Dashboard de métricas básicas (tráfego, engajamento, conversão)
+- [ ] Tabela de top criativos
+- [ ] Webhook funcional para captura de pedidos
+- [ ] View de performance consolidada
+- [ ] Gráfico de receita temporal
+
+### Fase 2 (Análise Avançada)
+- [ ] Heatmap de vendas por criativo
+- [ ] Comparador de criativos
+- [ ] Funil detalhado por criativo
+- [ ] Import de dados de custo via CSV
+- [ ] Cadastro manual de criativos
+- [ ] Filtros avançados e date range picker
+
+### Fase 3 (Otimizações)
+- [ ] Alertas automáticos (ROAS abaixo de meta, anomalias)
+- [ ] Exportação de relatórios (PDF/Excel)
+- [ ] API pública para integração com outras ferramentas
+- [ ] Sugestões automáticas baseadas em ML
+- [ ] Análise de cohort de criativos
+- [ ] A/B test tracker
+
+---
+
+## 🛠️ Stack Tecnológica Final
+
+**Frontend:**
+- React 18+ com TypeScript
+- Tailwind CSS para estilização
+- Recharts para gráficos
+- Lucide React para ícones
+- React Query para cache e estado
+- React Router para navegação
+- date-fns para manipulação de datas
+
+**Backend:**
+- Supabase (PostgreSQL + Auth + Edge Functions)
+- Supabase Realtime (opcional para live updates)
+- Row Level
