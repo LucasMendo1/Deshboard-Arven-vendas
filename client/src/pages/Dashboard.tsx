@@ -60,7 +60,7 @@ export default function Dashboard() {
   };
 
   // Build query params based on period type
-  const queryParams = customDateRange
+  const queryParams = customDateRange && period === 'custom'
     ? { startDate: customDateRange.from.toISOString().split('T')[0], endDate: customDateRange.to.toISOString().split('T')[0] }
     : { period };
 
