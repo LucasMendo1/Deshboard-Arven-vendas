@@ -28,6 +28,7 @@ import {
   Award,
   Trophy,
   Calendar as CalendarIcon,
+  Share2,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -36,7 +37,7 @@ import { DateRange } from 'react-day-picker';
 interface Creative {
   id: string;
   name: string;
-  type: 'image' | 'video' | 'carousel';
+  type: 'image' | 'video' | 'carousel' | 'share';
   campaign: string;
   impressions: number;
   reach: number;
@@ -336,6 +337,8 @@ export default function Criativos() {
         return <BarChart3 className="w-3.5 h-3.5" />;
       case 'carousel':
         return <Target className="w-3.5 h-3.5" />;
+      case 'share':
+        return <Share2 className="w-3.5 h-3.5" />;
       default:
         return <Image className="w-3.5 h-3.5" />;
     }
@@ -349,6 +352,8 @@ export default function Criativos() {
         return 'Vídeo';
       case 'carousel':
         return 'Carrossel';
+      case 'share':
+        return 'Share';
       default:
         return type;
     }
@@ -608,6 +613,7 @@ export default function Criativos() {
               <SelectItem value="image">Imagem</SelectItem>
               <SelectItem value="video">Vídeo</SelectItem>
               <SelectItem value="carousel">Carrossel</SelectItem>
+              <SelectItem value="share">Share</SelectItem>
             </SelectContent>
           </Select>
         </div>
