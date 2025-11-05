@@ -695,6 +695,7 @@ export default function Criativos() {
                     <TableHead className="h-8">Criativo</TableHead>
                     <TableHead className="h-8">Campanha</TableHead>
                     <TableHead className="h-8">Tipo</TableHead>
+                    <TableHead className="text-right h-8">Gasto</TableHead>
                     <TableHead className="text-right h-8">Alcance</TableHead>
                     <TableHead className="text-right h-8">Freq.</TableHead>
                     <TableHead className="text-right h-8">CTR</TableHead>
@@ -732,6 +733,9 @@ export default function Criativos() {
                           {getTypeIcon(creative.type)}
                           {getTypeLabel(creative.type)}
                         </Badge>
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums font-semibold text-xs py-2">
+                        {formatCurrency(creative.spend)}
                       </TableCell>
                       <TableCell className="text-right tabular-nums text-xs py-2">
                         {formatNumber(creative.reach)}
