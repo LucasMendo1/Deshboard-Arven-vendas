@@ -949,10 +949,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get('/api/admin/users', requireAuth, async (req, res) => {
     try {
       const user = (req as any).user;
-      const supabase = getUserSupabase((req as any).accessToken);
 
-      // Check if user is admin
-      const { data: currentUser } = await supabase
+      // Check if user is admin using service role (to bypass RLS)
+      const { data: currentUser } = await supabaseAdmin
         .from('dim_users')
         .select('role')
         .eq('id', user.id)
@@ -962,8 +961,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(403).json({ error: 'Acesso negado. Apenas administradores.' });
       }
 
-      // Get all users with their permissions
-      const { data: users, error } = await supabase
+      // Get all users with their permissions using service role
+      const { data: users, error } = await supabaseAdmin
         .from('dim_users')
         .select(`
           id,
