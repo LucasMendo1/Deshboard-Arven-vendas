@@ -395,7 +395,7 @@ export default function Criativos() {
     displayMetrics.frequency = displayMetrics.reach > 0 ? displayMetrics.impressions / displayMetrics.reach : 0;
   }
 
-  const top10ByCAC = [...creatives]
+  const top10ByCAC = [...filteredCreatives]
     .filter(c => c.status === 'active')
     .sort((a, b) => a.cac - b.cac)
     .slice(0, 10);
