@@ -68,13 +68,11 @@ export default function Login() {
       <Card className="w-full max-w-md shadow-xl">
         <CardHeader className="space-y-4">
           <div className="flex justify-center mb-4">
-            <div className="bg-foreground rounded-lg p-6">
-              <img 
-                src={branding.logoUrl} 
-                alt={`${branding.companyName} Logo`} 
-                className="h-16 object-contain"
-              />
-            </div>
+            <img 
+              src={branding.logoUrl} 
+              alt={`${branding.companyName} Logo`} 
+              className="h-16 object-contain"
+            />
           </div>
           <CardTitle className="text-2xl text-center text-foreground font-bold">
             {isLogin ? 'Bem-vindo de volta' : 'Criar conta'}
