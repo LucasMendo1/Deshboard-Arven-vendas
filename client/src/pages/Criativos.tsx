@@ -277,6 +277,7 @@ export default function Criativos() {
   const [typeFilter, setTypeFilter] = useState<string>('all');
   const [periodFilter, setPeriodFilter] = useState<string>('30');
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
+  const [selectedCreative, setSelectedCreative] = useState<Creative | null>(null);
 
   const creatives = mockCreatives;
 
@@ -366,14 +367,33 @@ export default function Criativos() {
     return true;
   });
 
-  const totalImpressions = filteredCreatives.reduce((sum, c) => sum + c.impressions, 0);
-  const totalReach = filteredCreatives.reduce((sum, c) => sum + c.reach, 0);
-  const totalClicks = filteredCreatives.reduce((sum, c) => sum + c.clicks, 0);
-  const totalSpend = filteredCreatives.reduce((sum, c) => sum + c.spend, 0);
-  const totalConversions = filteredCreatives.reduce((sum, c) => sum + c.conversions, 0);
-  const avgCTR = totalImpressions > 0 ? (totalClicks / totalImpressions) * 100 : 0;
-  const avgCAC = totalConversions > 0 ? totalSpend / totalConversions : 0;
-  const avgFrequency = totalReach > 0 ? totalImpressions / totalReach : 0;
+  // Use selected creative metrics if one is selected, otherwise use aggregated metrics
+  const displayMetrics = selectedCreative ? {
+    impressions: selectedCreative.impressions,
+    reach: selectedCreative.reach,
+    clicks: selectedCreative.clicks,
+    spend: selectedCreative.spend,
+    conversions: selectedCreative.conversions,
+    ctr: selectedCreative.ctr,
+    cac: selectedCreative.cac,
+    frequency: selectedCreative.frequency,
+  } : {
+    impressions: filteredCreatives.reduce((sum, c) => sum + c.impressions, 0),
+    reach: filteredCreatives.reduce((sum, c) => sum + c.reach, 0),
+    clicks: filteredCreatives.reduce((sum, c) => sum + c.clicks, 0),
+    spend: filteredCreatives.reduce((sum, c) => sum + c.spend, 0),
+    conversions: filteredCreatives.reduce((sum, c) => sum + c.conversions, 0),
+    ctr: 0,
+    cac: 0,
+    frequency: 0,
+  };
+
+  // Calculate averages for aggregated metrics
+  if (!selectedCreative) {
+    displayMetrics.ctr = displayMetrics.impressions > 0 ? (displayMetrics.clicks / displayMetrics.impressions) * 100 : 0;
+    displayMetrics.cac = displayMetrics.conversions > 0 ? displayMetrics.spend / displayMetrics.conversions : 0;
+    displayMetrics.frequency = displayMetrics.reach > 0 ? displayMetrics.impressions / displayMetrics.reach : 0;
+  }
 
   const top10ByCAC = [...creatives]
     .filter(c => c.status === 'active')
@@ -386,63 +406,82 @@ export default function Criativos() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-bold" data-testid="text-title">Análise de Criativos</h1>
-          <p className="text-xs text-muted-foreground">Performance detalhada por CAC</p>
+          <p className="text-xs text-muted-foreground">
+            {selectedCreative ? `Métricas de: ${selectedCreative.name}` : 'Performance detalhada por CAC'}
+          </p>
         </div>
-        <div className="flex items-center gap-2 px-3 py-1.5 bg-primary/10 rounded-md">
-          <Image className="w-4 h-4 text-primary" />
-          <div>
-            <p className="text-[10px] text-muted-foreground">Ativos</p>
-            <p className="text-base font-bold tabular-nums" data-testid="text-active-creatives">
-              {creatives.filter(c => c.status === 'active').length}
-            </p>
+        <div className="flex items-center gap-2">
+          {selectedCreative && (
+            <Button 
+              variant="outline" 
+              size="sm" 
+              onClick={() => setSelectedCreative(null)}
+              className="h-7 text-xs"
+              data-testid="button-clear-selection"
+            >
+              Ver Métricas Gerais
+            </Button>
+          )}
+          <div className="flex items-center gap-2 px-3 py-1.5 bg-primary/10 rounded-md">
+            <Image className="w-4 h-4 text-primary" />
+            <div>
+              <p className="text-[10px] text-muted-foreground">Ativos</p>
+              <p className="text-base font-bold tabular-nums" data-testid="text-active-creatives">
+                {creatives.filter(c => c.status === 'active').length}
+              </p>
+            </div>
           </div>
         </div>
       </div>
 
       {/* Métricas Gerais Compactas */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-        <Card className="p-2">
+        <Card className={`p-2 ${selectedCreative ? 'border-primary/50' : ''}`}>
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-[10px] text-muted-foreground">CTR Médio</p>
+              <p className="text-[10px] text-muted-foreground">
+                {selectedCreative ? 'CTR' : 'CTR Médio'}
+              </p>
               <p className="text-base font-bold text-primary tabular-nums" data-testid="text-avg-ctr">
-                {formatPercentage(avgCTR)}
+                {formatPercentage(displayMetrics.ctr)}
               </p>
             </div>
             <MousePointer className="w-4 h-4 text-primary/30" />
           </div>
         </Card>
 
-        <Card className="p-2">
+        <Card className={`p-2 ${selectedCreative ? 'border-primary/50' : ''}`}>
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-[10px] text-muted-foreground">CAC Médio</p>
+              <p className="text-[10px] text-muted-foreground">
+                {selectedCreative ? 'CAC' : 'CAC Médio'}
+              </p>
               <p className="text-base font-bold tabular-nums" data-testid="text-avg-cac">
-                {formatCurrency(avgCAC)}
+                {formatCurrency(displayMetrics.cac)}
               </p>
             </div>
             <DollarSign className="w-4 h-4 text-muted-foreground/30" />
           </div>
         </Card>
 
-        <Card className="p-2">
+        <Card className={`p-2 ${selectedCreative ? 'border-primary/50' : ''}`}>
           <div className="flex items-center justify-between">
             <div>
               <p className="text-[10px] text-muted-foreground">Conversões</p>
               <p className="text-base font-bold text-primary tabular-nums" data-testid="text-total-conversions">
-                {formatNumber(totalConversions)}
+                {formatNumber(displayMetrics.conversions)}
               </p>
             </div>
             <Target className="w-4 h-4 text-primary/30" />
           </div>
         </Card>
 
-        <Card className="p-2">
+        <Card className={`p-2 ${selectedCreative ? 'border-primary/50' : ''}`}>
           <div className="flex items-center justify-between">
             <div>
               <p className="text-[10px] text-muted-foreground">Frequência</p>
               <p className="text-base font-bold tabular-nums" data-testid="text-avg-frequency">
-                {formatDecimal(avgFrequency)}x
+                {formatDecimal(displayMetrics.frequency)}x
               </p>
             </div>
             <Eye className="w-4 h-4 text-muted-foreground/30" />
@@ -564,7 +603,12 @@ export default function Criativos() {
               </TableHeader>
               <TableBody>
                 {top10ByCAC.map((creative, index) => (
-                  <TableRow key={creative.id} className={index < 3 ? 'bg-primary/5' : ''}>
+                  <TableRow 
+                    key={creative.id} 
+                    className={`cursor-pointer hover-elevate ${index < 3 ? 'bg-primary/5' : ''} ${selectedCreative?.id === creative.id ? 'bg-primary/20 border-l-2 border-l-primary' : ''}`}
+                    onClick={() => setSelectedCreative(creative)}
+                    data-testid={`row-creative-${creative.id}`}
+                  >
                     <TableCell className="font-medium py-2">
                       <div className="flex items-center gap-1">
                         {getRankBadge(index + 1)}
@@ -646,7 +690,12 @@ export default function Criativos() {
                 </TableHeader>
                 <TableBody>
                   {filteredCreatives.map((creative) => (
-                    <TableRow key={creative.id}>
+                    <TableRow 
+                      key={creative.id}
+                      className={`cursor-pointer hover-elevate ${selectedCreative?.id === creative.id ? 'bg-primary/20 border-l-2 border-l-primary' : ''}`}
+                      onClick={() => setSelectedCreative(creative)}
+                      data-testid={`row-all-creative-${creative.id}`}
+                    >
                       <TableCell className="py-2">
                         <div className="flex items-center gap-1.5">
                           {getPerformanceIndicator(creative.cac)}
