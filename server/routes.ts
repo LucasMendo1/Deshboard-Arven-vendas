@@ -1252,14 +1252,40 @@ export async function registerRoutes(app: Express): Promise<Server> {
             syncResults.updated++;
           } else {
             // Insert new user
-            await supabaseAdmin
+            const { data: newUser } = await supabaseAdmin
               .from('dim_users')
               .insert({
                 id: authUser.id,
                 email: authUser.email || '',
                 role: 'viewer',
                 is_active: true,
-              });
+              })
+              .select('role')
+              .single();
+            
+            // Create default permissions for new user
+            if (newUser) {
+              const role = newUser.role;
+              const modules: string[] = ['dashboard', 'comparacao', 'custos', 'alertas', 'webhook_logs', 'admin'];
+              
+              const defaultPermissions: Record<string, { canView: boolean; canEdit: boolean; canDelete: boolean }> = {
+                admin: { canView: true, canEdit: true, canDelete: true },
+                manager: { canView: true, canEdit: true, canDelete: false },
+                viewer: { canView: true, canEdit: false, canDelete: false },
+              };
+
+              const userPermissions = modules.map(module => ({
+                user_id: authUser.id,
+                module,
+                can_view: defaultPermissions[role].canView,
+                can_edit: defaultPermissions[role].canEdit,
+                can_delete: defaultPermissions[role].canDelete,
+              }));
+
+              await supabaseAdmin
+                .from('fact_user_permissions')
+                .insert(userPermissions);
+            }
             
             syncResults.created++;
           }
