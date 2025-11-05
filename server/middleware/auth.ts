@@ -19,8 +19,8 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
     }
 
     // Attach user and token to request
-    (req as any).user = user;
-    (req as any).accessToken = token;
+    req.user = user;
+    req.accessToken = token;
     next();
   } catch (error) {
     console.error('Auth middleware error:', error);
@@ -32,7 +32,7 @@ export async function requireAuth(req: Request, res: Response, next: NextFunctio
 export function requirePermission(module: PermissionModule, action: 'view' | 'edit' | 'delete' = 'view') {
   return async (req: Request, res: Response, next: NextFunction) => {
     try {
-      const user = (req as any).user;
+      const user = req.user;
       
       if (!user) {
         return res.status(401).json({ error: 'Unauthorized' });
