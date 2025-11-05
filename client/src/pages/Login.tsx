@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/hooks/use-toast';
-import arvenLogo from '@assets/1_1762288620083.png';
+import { branding } from '@/config/branding';
 
 export default function Login() {
   const [, setLocation] = useLocation();
@@ -70,8 +70,8 @@ export default function Login() {
           <div className="flex justify-center mb-4">
             <div className="bg-foreground rounded-lg p-6">
               <img 
-                src={arvenLogo} 
-                alt="ARVEN Logo" 
+                src={branding.logoUrl} 
+                alt={`${branding.companyName} Logo`} 
                 className="h-16 object-contain"
               />
             </div>

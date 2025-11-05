@@ -1,6 +1,7 @@
 import { SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar';
 import { AppSidebar } from './AppSidebar';
 import { AlertsBadge } from '@/components/alerts/AlertsBadge';
+import { branding } from '@/config/branding';
 
 export function DashboardLayout({ children }: { children: React.ReactNode }) {
   const sidebarStyle = {
@@ -18,7 +19,7 @@ export function DashboardLayout({ children }: { children: React.ReactNode }) {
             <div className="flex items-center gap-4">
               <AlertsBadge />
               <p className="text-sm text-muted-foreground">
-                ARVEN Marketing Intelligence
+                {branding.companyName}
               </p>
             </div>
           </header>

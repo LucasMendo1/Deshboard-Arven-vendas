@@ -24,7 +24,7 @@ import {
   SidebarHeader,
   SidebarFooter,
 } from '@/components/ui/sidebar';
-import arvenLogo from '@assets/1_1762309802715.png';
+import { branding } from '@/config/branding';
 
 type PermissionModule = 'dashboard' | 'comparacao' | 'custos' | 'alertas' | 'criativos' | 'webhook_logs' | 'admin';
 
@@ -89,8 +89,8 @@ export function AppSidebar() {
     <Sidebar>
       <SidebarHeader className="p-6">
         <img 
-          src={arvenLogo} 
-          alt="ARVEN Logo" 
+          src={branding.logoUrl} 
+          alt={`${branding.companyName} Logo`} 
           className="h-24 w-full object-contain"
         />
       </SidebarHeader>

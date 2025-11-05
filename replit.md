@@ -1,24 +1,31 @@
-# ARVEN Marketing Intelligence Platform
+# Marketing Intelligence Platform (White Label)
 
 ## Overview
 
-ARVEN Marketing Intelligence is a comprehensive digital marketing analytics platform designed for performance tracking and campaign analysis. It enables marketers to: track full-funnel metrics, monitor ad spend and ROAS, capture conversion events via n8n webhooks, cross-reference cost data with revenue, and configure custom alerts. The platform's core purpose is to empower the ARVEN marketing team with data-driven insights for campaign optimization and performance enhancement.
+This is a comprehensive white label digital marketing analytics platform designed for performance tracking and campaign analysis. It enables marketers to: track full-funnel metrics, monitor ad spend and ROAS, capture conversion events via n8n webhooks, cross-reference cost data with revenue, and configure custom alerts. The platform is fully configurable for multiple clients through environment variables.
+
+### White Label Configuration
+- **Customizable Branding**: Company name, app name, description, and logo via environment variables
+- **Configuration File**: `client/src/config/branding.ts` reads from `VITE_APP_NAME`, `VITE_COMPANY_NAME`, `VITE_APP_DESCRIPTION`, `VITE_LOGO_URL`
+- **Color Customization**: Manual theme customization via `client/src/index.css` (see `WHITE_LABEL.md`)
+- **Documentation**: See `WHITE_LABEL.md` for complete configuration guide
+- **No Hardcoded References**: All brand-specific text replaced with configurable variables
 
 ## User Preferences
 
 Preferred communication style: Simple, everyday language.
 
-## Recent Fixes (November 5, 2025)
+## Recent Changes (November 5, 2025)
 
-- **Custom Date Range Selection**: Implemented comprehensive custom date range picker across Dashboard and Comparação pages with:
-  - DateRangePicker component supporting both presets (7/30/90 days) and custom date selection via calendar
-  - SSR-safe localStorage persistence for date selections across sessions
-  - Proper controlled component synchronization between parent props and internal state
-  - Structured TanStack Query keys using objects (e.g., `{ period: '30' }` or `{ startDate: '2025-01-01', endDate: '2025-01-31' }`)
-  - Backend date validation with proper ISO conversion and error handling
-  - Full preset-to-custom transition support with onChange('custom') propagation
-- **CSV Template with Dynamic Dates**: Updated the CSV template in the Custos (Costs) page to generate dates dynamically (last 2 days) instead of using fixed dates from January 2025. This ensures that imported data appears in queries that search for the last 30 days.
-- **Fixed React Hook Warnings**: Corrected useEffect in Custos.tsx to prevent controlled input warnings and potential infinite loops by depending only on `metaConfig?.id`.
+- **White Label Transformation**: Converted entire platform to white label solution
+  - Created `client/src/config/branding.ts` for centralized brand configuration
+  - Added `.env.example` with all white label environment variables
+  - Replaced all hardcoded "ARVEN" references with configurable variables
+  - Updated Login, Dashboard, DashboardLayout, and AppSidebar components
+  - Added comprehensive `WHITE_LABEL.md` documentation
+- **Custom Date Range Selection**: Implemented comprehensive custom date range picker across Dashboard and Comparação pages
+- **CSV Template with Dynamic Dates**: Updated the CSV template in the Custos page to generate dates dynamically
+- **Fixed React Hook Warnings**: Corrected useEffect in Custos.tsx to prevent controlled input warnings
 
 ## System Architecture
 

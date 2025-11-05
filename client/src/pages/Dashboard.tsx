@@ -8,6 +8,7 @@ import { Download, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import type { FunnelMetrics } from '@shared/schema';
+import { branding } from '@/config/branding';
 
 const STORAGE_KEY = 'dashboard-date-filter';
 
@@ -121,10 +122,10 @@ export default function Dashboard() {
       <div className="flex items-start justify-between gap-4 flex-wrap">
         <div className="space-y-2">
           <h1 className="text-4xl font-bold tracking-tight text-foreground">
-            Dashboard ARVEN
+            {branding.appName}
           </h1>
           <p className="text-lg text-muted-foreground">
-            Acompanhe a performance das suas campanhas em tempo real
+            {branding.appDescription}
           </p>
         </div>
         <div className="flex items-center gap-3">
