@@ -147,13 +147,23 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const startDateStr = startDate.toISOString().split('T')[0];
       const endDateStr = endDate.toISOString().split('T')[0];
 
+      // Get campaign filter from query params
+      const campaigns = req.query.campaigns ? (req.query.campaigns as string).split(',') : [];
+
       // Get ad spend totals for current user
-      const { data: spendData } = await supabaseAdmin
+      let spendQuery = supabaseAdmin
         .from('fact_ad_spend')
-        .select('spend, impressions, clicks, reach, page_views, checkouts')
+        .select('spend, impressions, clicks, reach, page_views, checkouts, campaign')
         .eq('user_id', req.user.id)
         .gte('date', startDateStr)
         .lte('date', endDateStr);
+
+      // Apply campaign filter if provided
+      if (campaigns.length > 0) {
+        spendQuery = spendQuery.in('campaign', campaigns);
+      }
+
+      const { data: spendData } = await spendQuery;
 
       // Get sales totals for current user
       const { data: salesData } = await supabaseAdmin
@@ -1055,6 +1065,33 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error: any) {
       console.error('Meta sync error:', error);
+      res.status(500).json({ error: error.message });
+    }
+  });
+
+  // ============ CAMPAIGNS API ============
+  
+  // Get unique campaigns for current user
+  app.get('/api/campaigns', requireAuth, async (req, res) => {
+    try {
+      const user = (req as any).user;
+
+      const { data: campaigns, error } = await supabaseAdmin
+        .from('fact_ad_spend')
+        .select('campaign')
+        .eq('user_id', user.id)
+        .not('campaign', 'is', null);
+
+      if (error) throw error;
+
+      // Get unique campaign names and sort
+      const uniqueCampaigns = Array.from(new Set(
+        (campaigns || []).map(c => c.campaign)
+      )).sort();
+
+      res.json(uniqueCampaigns);
+    } catch (error: any) {
+      console.error('Get campaigns error:', error);
       res.status(500).json({ error: error.message });
     }
   });

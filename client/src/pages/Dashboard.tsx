@@ -4,9 +4,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { KPICards } from '@/components/dashboard/KPICards';
 import { ModernFunnel } from '@/components/funnel/ModernFunnel';
 import { DateRangePicker } from '@/components/ui/date-range-picker';
-import { Download, RefreshCw } from 'lucide-react';
+import { Download, RefreshCw, Filter, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import type { FunnelMetrics } from '@shared/schema';
 import { branding } from '@/config/branding';
 
@@ -17,6 +20,7 @@ export default function Dashboard() {
   const [period, setPeriod] = useState('30');
   const [customDateRange, setCustomDateRange] = useState<{ from: Date; to: Date } | undefined>();
   const [isHydrated, setIsHydrated] = useState(false);
+  const [selectedCampaigns, setSelectedCampaigns] = useState<string[]>([]);
 
   // Load from localStorage after mount (client-only)
   useEffect(() => {
@@ -61,15 +65,38 @@ export default function Dashboard() {
   };
 
   // Build query params based on period type
-  const queryParams = customDateRange && period === 'custom'
-    ? { startDate: customDateRange.from.toISOString().split('T')[0], endDate: customDateRange.to.toISOString().split('T')[0] }
-    : { period };
+  const queryParams = {
+    ...(customDateRange && period === 'custom'
+      ? { startDate: customDateRange.from.toISOString().split('T')[0], endDate: customDateRange.to.toISOString().split('T')[0] }
+      : { period }),
+    ...(selectedCampaigns.length > 0 && { campaigns: selectedCampaigns.join(',') }),
+  };
 
   const { data: funnelData, isLoading, refetch, isRefetching } = useQuery<FunnelMetrics>({
     queryKey: ['/api/funnel/metrics', queryParams],
     staleTime: 1000 * 60 * 5,
     gcTime: 1000 * 60 * 10,
   });
+
+  // Fetch available campaigns
+  const { data: campaigns = [] } = useQuery<string[]>({
+    queryKey: ['/api/campaigns'],
+    staleTime: 1000 * 60 * 10,
+  });
+
+  // Toggle campaign selection
+  const toggleCampaign = (campaign: string) => {
+    setSelectedCampaigns(prev => 
+      prev.includes(campaign) 
+        ? prev.filter(c => c !== campaign)
+        : [...prev, campaign]
+    );
+  };
+
+  // Clear all campaign filters
+  const clearCampaigns = () => {
+    setSelectedCampaigns([]);
+  };
 
   const defaultMetrics: FunnelMetrics = {
     investimento: funnelData?.investimento || 0,
@@ -128,7 +155,7 @@ export default function Dashboard() {
             {branding.appDescription}
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-3 flex-wrap">
           <Button
             variant="outline"
             size="sm"
@@ -140,8 +167,95 @@ export default function Dashboard() {
             Atualizar
           </Button>
           <DateRangePicker value={period} onChange={handlePeriodChange} customRange={customDateRange} />
+          
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button 
+                variant={selectedCampaigns.length > 0 ? "default" : "outline"} 
+                size="sm"
+                className="gap-2" 
+                data-testid="button-campaign-filter"
+              >
+                <Filter className="w-4 h-4" />
+                {selectedCampaigns.length > 0 
+                  ? `${selectedCampaigns.length} Campanha${selectedCampaigns.length > 1 ? 's' : ''}`
+                  : 'Campanhas'
+                }
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-80 p-0" align="end">
+              <div className="p-3 border-b">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-medium">Filtrar por Campanhas</p>
+                  {selectedCampaigns.length > 0 && (
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      onClick={clearCampaigns}
+                      className="h-6 text-xs"
+                      data-testid="button-clear-campaigns"
+                    >
+                      Limpar
+                    </Button>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {selectedCampaigns.length === 0 
+                    ? 'Selecione até 3 campanhas para comparar'
+                    : `${selectedCampaigns.length} de 3 selecionadas`
+                  }
+                </p>
+              </div>
+              <div className="max-h-64 overflow-y-auto p-2">
+                {campaigns.length === 0 ? (
+                  <p className="text-sm text-muted-foreground p-4 text-center">
+                    Nenhuma campanha disponível
+                  </p>
+                ) : (
+                  campaigns.map(campaign => (
+                    <div
+                      key={campaign}
+                      className="flex items-center space-x-2 p-2 rounded-md hover-elevate cursor-pointer"
+                      onClick={() => selectedCampaigns.length < 3 || selectedCampaigns.includes(campaign) ? toggleCampaign(campaign) : null}
+                      data-testid={`campaign-option-${campaign}`}
+                    >
+                      <Checkbox
+                        checked={selectedCampaigns.includes(campaign)}
+                        onCheckedChange={() => selectedCampaigns.length < 3 || selectedCampaigns.includes(campaign) ? toggleCampaign(campaign) : null}
+                        disabled={selectedCampaigns.length >= 3 && !selectedCampaigns.includes(campaign)}
+                      />
+                      <label className="text-sm flex-1 cursor-pointer">
+                        {campaign}
+                      </label>
+                    </div>
+                  ))
+                )}
+              </div>
+            </PopoverContent>
+          </Popover>
         </div>
       </div>
+
+      {/* Selected campaigns badges */}
+      {selectedCampaigns.length > 0 && (
+        <div className="flex flex-wrap gap-2 items-center">
+          <span className="text-sm text-muted-foreground">Campanhas selecionadas:</span>
+          {selectedCampaigns.map(campaign => (
+            <Badge 
+              key={campaign} 
+              variant="secondary" 
+              className="text-xs gap-1"
+              data-testid={`badge-campaign-${campaign}`}
+            >
+              {campaign}
+              <X 
+                className="w-3 h-3 cursor-pointer hover:text-destructive" 
+                onClick={() => toggleCampaign(campaign)}
+              />
+            </Badge>
+          ))}
+        </div>
+      )}
 
       {/* KPI Cards */}
       <KPICards
