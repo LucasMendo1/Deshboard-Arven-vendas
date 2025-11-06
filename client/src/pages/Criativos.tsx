@@ -4,6 +4,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar } from '@/components/ui/calendar';
@@ -29,6 +30,8 @@ import {
   Trophy,
   Calendar as CalendarIcon,
   Share2,
+  Filter,
+  X,
 } from 'lucide-react';
 import { format } from 'date-fns';
 import { ptBR } from 'date-fns/locale';
@@ -280,6 +283,7 @@ export default function Criativos() {
   const [periodFilter, setPeriodFilter] = useState<string>('30');
   const [dateRange, setDateRange] = useState<DateRange | undefined>();
   const [selectedCreative, setSelectedCreative] = useState<Creative | null>(null);
+  const [selectedCampaigns, setSelectedCampaigns] = useState<string[]>([]);
 
   // Calculate date range based on period filter
   const getDateRange = () => {
@@ -387,6 +391,23 @@ export default function Criativos() {
     return null;
   };
 
+  // Get unique campaigns
+  const uniqueCampaigns = Array.from(new Set(creatives.map(c => c.campaign))).sort();
+
+  // Toggle campaign selection
+  const toggleCampaign = (campaign: string) => {
+    setSelectedCampaigns(prev => 
+      prev.includes(campaign) 
+        ? prev.filter(c => c !== campaign)
+        : [...prev, campaign]
+    );
+  };
+
+  // Clear all campaign filters
+  const clearCampaigns = () => {
+    setSelectedCampaigns([]);
+  };
+
   const filteredCreatives = creatives.filter(creative => {
     if (searchQuery && !creative.name.toLowerCase().includes(searchQuery.toLowerCase())) {
       return false;
@@ -395,6 +416,9 @@ export default function Criativos() {
       return false;
     }
     if (typeFilter !== 'all' && creative.type !== typeFilter) {
+      return false;
+    }
+    if (selectedCampaigns.length > 0 && !selectedCampaigns.includes(creative.campaign)) {
       return false;
     }
     return true;
@@ -616,7 +640,92 @@ export default function Criativos() {
               <SelectItem value="share">Share</SelectItem>
             </SelectContent>
           </Select>
+
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button 
+                variant={selectedCampaigns.length > 0 ? "default" : "outline"} 
+                className="h-8 text-sm justify-start" 
+                data-testid="button-campaign-filter"
+              >
+                <Filter className="mr-1.5 h-3.5 w-3.5" />
+                {selectedCampaigns.length > 0 
+                  ? `${selectedCampaigns.length} Campanha${selectedCampaigns.length > 1 ? 's' : ''}`
+                  : 'Campanhas'
+                }
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent className="w-80 p-0" align="start">
+              <div className="p-3 border-b">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-medium">Filtrar por Campanhas</p>
+                  {selectedCampaigns.length > 0 && (
+                    <Button 
+                      variant="ghost" 
+                      size="sm" 
+                      onClick={clearCampaigns}
+                      className="h-6 text-xs"
+                      data-testid="button-clear-campaigns"
+                    >
+                      Limpar
+                    </Button>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground mt-1">
+                  {selectedCampaigns.length === 0 
+                    ? 'Selecione até 3 campanhas para comparar'
+                    : `${selectedCampaigns.length} de 3 selecionadas`
+                  }
+                </p>
+              </div>
+              <div className="max-h-64 overflow-y-auto p-2">
+                {uniqueCampaigns.length === 0 ? (
+                  <p className="text-sm text-muted-foreground p-4 text-center">
+                    Nenhuma campanha disponível
+                  </p>
+                ) : (
+                  uniqueCampaigns.map(campaign => (
+                    <div
+                      key={campaign}
+                      className="flex items-center space-x-2 p-2 rounded-md hover-elevate cursor-pointer"
+                      onClick={() => selectedCampaigns.length < 3 || selectedCampaigns.includes(campaign) ? toggleCampaign(campaign) : null}
+                      data-testid={`campaign-option-${campaign}`}
+                    >
+                      <Checkbox
+                        checked={selectedCampaigns.includes(campaign)}
+                        onCheckedChange={() => selectedCampaigns.length < 3 || selectedCampaigns.includes(campaign) ? toggleCampaign(campaign) : null}
+                        disabled={selectedCampaigns.length >= 3 && !selectedCampaigns.includes(campaign)}
+                      />
+                      <label className="text-sm flex-1 cursor-pointer">
+                        {campaign}
+                      </label>
+                    </div>
+                  ))
+                )}
+              </div>
+            </PopoverContent>
+          </Popover>
         </div>
+
+        {/* Selected campaigns badges */}
+        {selectedCampaigns.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 mt-2">
+            {selectedCampaigns.map(campaign => (
+              <Badge 
+                key={campaign} 
+                variant="secondary" 
+                className="text-xs gap-1"
+                data-testid={`badge-campaign-${campaign}`}
+              >
+                {campaign}
+                <X 
+                  className="w-3 h-3 cursor-pointer hover:text-destructive" 
+                  onClick={() => toggleCampaign(campaign)}
+                />
+              </Badge>
+            ))}
+          </div>
+        )}
       </Card>
 
       {/* Top 10 Criativos por CAC */}
