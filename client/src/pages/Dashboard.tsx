@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { KPICards } from '@/components/dashboard/KPICards';
@@ -10,8 +10,10 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { cn } from '@/lib/utils';
 import type { FunnelMetrics } from '@shared/schema';
 import { branding } from '@/config/branding';
+import { useToast } from '@/hooks/use-toast';
 
 const STORAGE_KEY = 'dashboard-date-filter';
 
@@ -64,13 +66,22 @@ export default function Dashboard() {
     setCustomDateRange(customRange);
   };
 
-  // Build query params based on period type
-  const queryParams = {
-    ...(customDateRange && period === 'custom'
-      ? { startDate: customDateRange.from.toISOString().split('T')[0], endDate: customDateRange.to.toISOString().split('T')[0] }
-      : { period }),
-    ...(selectedCampaigns.length > 0 && { campaigns: selectedCampaigns.join(',') }),
-  };
+  // Build query params based on period type (memoized to avoid refetchs/cache misses)
+  const queryParams = useMemo(() => {
+    const params: Record<string, string> = {};
+    if (period === 'custom' && customDateRange) {
+      params.startDate = customDateRange.from.toISOString().split('T')[0];
+      params.endDate = customDateRange.to.toISOString().split('T')[0];
+    } else {
+      params.period = period;
+    }
+
+    if (selectedCampaigns.length > 0) {
+      params.campaigns = selectedCampaigns.join(',');
+    }
+
+    return params;
+  }, [period, customDateRange?.from, customDateRange?.to, selectedCampaigns.join(',')]);
 
   const { data: funnelData, isLoading, refetch, isRefetching } = useQuery<FunnelMetrics>({
     queryKey: ['/api/funnel/metrics', queryParams],
@@ -78,19 +89,30 @@ export default function Dashboard() {
     gcTime: 1000 * 60 * 10,
   });
 
-  // Fetch available campaigns
-  const { data: campaigns = [] } = useQuery<string[]>({
+  // Fetch available campaigns (support both string[] and object[] shapes)
+  const { data: rawCampaigns = [] } = useQuery<any[]>({
     queryKey: ['/api/campaigns'],
     staleTime: 1000 * 60 * 10,
   });
 
-  // Toggle campaign selection
+  // Normalize campaigns to objects with `id` and `name` to avoid relying on raw shape
+  const campaigns = useMemo(() => {
+    return (rawCampaigns || []).map((c: any) => {
+      if (typeof c === 'string') return { id: c, name: c };
+      return {
+        id: String(c.id ?? c.value ?? c.name ?? JSON.stringify(c)),
+        name: String(c.name ?? c.label ?? c.id ?? JSON.stringify(c)),
+      };
+    });
+  }, [rawCampaigns]);
+
+  // Toggle campaign selection (enforce max 3 selections)
   const toggleCampaign = (campaign: string) => {
-    setSelectedCampaigns(prev => 
-      prev.includes(campaign) 
-        ? prev.filter(c => c !== campaign)
-        : [...prev, campaign]
-    );
+    setSelectedCampaigns(prev => {
+      if (prev.includes(campaign)) return prev.filter(c => c !== campaign);
+      if (prev.length >= 3) return prev; // ignore further additions
+      return [...prev, campaign];
+    });
   };
 
   // Clear all campaign filters
@@ -119,7 +141,7 @@ export default function Dashboard() {
     convCheckoutVenda: funnelData?.convCheckoutVenda || 0,
   };
 
-  const revenueTotal = (defaultMetrics.vendas || 0) * 289.90;
+  const revenueTotal = (defaultMetrics.vendas || 0) * branding.unitPrice;
   const roas = defaultMetrics.investimento > 0 ? revenueTotal / defaultMetrics.investimento : 0;
   const ticketMedio = defaultMetrics.vendas > 0 ? revenueTotal / defaultMetrics.vendas : 0;
 
@@ -214,18 +236,18 @@ export default function Dashboard() {
                 ) : (
                   campaigns.map(campaign => (
                     <div
-                      key={campaign}
+                      key={campaign.id}
                       className="flex items-center space-x-2 p-2 rounded-md hover-elevate cursor-pointer"
-                      onClick={() => selectedCampaigns.length < 3 || selectedCampaigns.includes(campaign) ? toggleCampaign(campaign) : null}
-                      data-testid={`campaign-option-${campaign}`}
+                      onClick={() => selectedCampaigns.length < 3 || selectedCampaigns.includes(campaign.id) ? toggleCampaign(campaign.id) : null}
+                      data-testid={`campaign-option-${campaign.id}`}
                     >
                       <Checkbox
-                        checked={selectedCampaigns.includes(campaign)}
-                        onCheckedChange={() => selectedCampaigns.length < 3 || selectedCampaigns.includes(campaign) ? toggleCampaign(campaign) : null}
-                        disabled={selectedCampaigns.length >= 3 && !selectedCampaigns.includes(campaign)}
+                        checked={selectedCampaigns.includes(campaign.id)}
+                        onCheckedChange={() => selectedCampaigns.length < 3 || selectedCampaigns.includes(campaign.id) ? toggleCampaign(campaign.id) : null}
+                        disabled={selectedCampaigns.length >= 3 && !selectedCampaigns.includes(campaign.id)}
                       />
                       <label className="text-sm flex-1 cursor-pointer">
-                        {campaign}
+                        {campaign.name}
                       </label>
                     </div>
                   ))
@@ -240,20 +262,23 @@ export default function Dashboard() {
       {selectedCampaigns.length > 0 && (
         <div className="flex flex-wrap gap-2 items-center">
           <span className="text-sm text-muted-foreground">Campanhas selecionadas:</span>
-          {selectedCampaigns.map(campaign => (
-            <Badge 
-              key={campaign} 
-              variant="secondary" 
-              className="text-xs gap-1"
-              data-testid={`badge-campaign-${campaign}`}
-            >
-              {campaign}
-              <X 
-                className="w-3 h-3 cursor-pointer hover:text-destructive" 
-                onClick={() => toggleCampaign(campaign)}
-              />
-            </Badge>
-          ))}
+          {selectedCampaigns.map(campaignId => {
+            const campaignName = campaigns.find(c => c.id === campaignId)?.name ?? campaignId;
+            return (
+              <Badge
+                key={campaignId}
+                variant="secondary"
+                className="text-xs gap-1"
+                data-testid={`badge-campaign-${campaignId}`}
+              >
+                {campaignName}
+                <X
+                  className="w-3 h-3 cursor-pointer hover:text-destructive"
+                  onClick={() => toggleCampaign(campaignId)}
+                />
+              </Badge>
+            );
+          })}
         </div>
       )}
 
@@ -292,6 +317,4 @@ export default function Dashboard() {
   );
 }
 
-function cn(...args: any[]) {
-  return args.filter(Boolean).join(' ');
-}
+

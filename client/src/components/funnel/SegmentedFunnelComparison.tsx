@@ -17,10 +17,17 @@ export function SegmentedFunnelComparison({ period, customDateRange }: Segmented
   const [groupBy, setGroupBy] = useState<'platform' | 'campaign'>('platform');
   const [selectedSegments, setSelectedSegments] = useState<string[]>([]);
 
-  // Build query params based on period type
-  const queryParams = customDateRange
-    ? { startDate: customDateRange.from.toISOString().split('T')[0], endDate: customDateRange.to.toISOString().split('T')[0], groupBy }
-    : { period, groupBy };
+  // Build query params (memoized) to avoid unnecessary refetches
+  const queryParams = useMemo(() => {
+    const params: Record<string, string> = { groupBy };
+    if (customDateRange) {
+      params.startDate = customDateRange.from.toISOString().split('T')[0];
+      params.endDate = customDateRange.to.toISOString().split('T')[0];
+    } else {
+      params.period = period;
+    }
+    return params;
+  }, [period, customDateRange?.from, customDateRange?.to, groupBy]);
 
   const { data: segmentedData, isLoading } = useQuery<SegmentedFunnelResponse>({
     queryKey: ['/api/funnel/segmented', queryParams],
